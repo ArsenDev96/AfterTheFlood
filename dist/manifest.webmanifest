@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "After the Flood",
+  "short_name": "After the Flood",
+  "description": "Cut ropes and guide rafts with the river current to reconnect a flooded village.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#15262f",
+  "theme_color": "#15262f",
+  "icons": [
+    { "src": "./art/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./art/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

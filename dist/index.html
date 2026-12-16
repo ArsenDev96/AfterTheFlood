@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#15262f">
+<meta name="description" content="Cut ropes and guide rafts with the river current to reconnect a flooded village.">
+<title>After the Flood</title>
+<link rel="stylesheet" href="./game.css?v=phone-test">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./art/icon-180.png">
+<link rel="preload" as="image" href="./art/twilight-river.webp">
+</head>
+<body>
+<main>
+<header>
+<h1>After the Flood</h1>
+<div class="view-controls">
+<button id="sound" aria-pressed="false">Sound off</button>
+<button id="fullscreen" type="button" hidden>Full screen</button>
+</div>
+</header>
+<section class="install-controls" aria-label="Install After the Flood">
+<button id="install-game" type="button" aria-expanded="false" aria-controls="install-help" hidden>Install game</button>
+<p id="install-help" hidden></p>
+</section>
+<nav id="levels" aria-label="Village locations"></nav>
+<div class="objective"><h2 id="objective">Reconnect the workshop</h2><span id="progress">0 / 2 rafts</span></div>
+<p id="gate-indicator" hidden></p>
+<div class="board-stage"><div class="board"><canvas width="480" height="600" aria-label="Rope cutting playfield. Swipe across ropes to cut them, or use the Cut controls below."></canvas>
+<div id="swipe-coach" hidden>
+<p id="swipe-coach-text">Swipe a finger across a rope</p>
+<div class="swipe-demo" aria-hidden="true"><span>👆</span></div>
+</div>
+</div></div>
+<div id="tip">
+<p>Swipe across ropes to cut them. You can cut several at once.</p>
+<button id="swipe-toggle" type="button" aria-expanded="false" aria-controls="swipe-coach">Show swipe demo</button>
+</div>
+<div id="readout-slot">
+<div class="readout" id="readout">
+<div class="result-copy" role="status">
+<p id="result-title" hidden></p>
+<p id="status">Guide both rafts into the gap.</p>
+<ul id="chapter-list" hidden></ul>
+</div>
+<div class="result-actions">
+<button id="reset">Restart</button>
+<button id="next" class="primary" hidden>Next level</button>
+</div>
+</div>
+</div>
+<div class="actions">
+<details><summary>Hint &amp; cut controls</summary>
+<p id="hint">Watch how the rafts swing as the current pulls them downstream.</p>
+<div id="cut-buttons"></div>
+<p class="replay-intro"><button id="replay-intro" type="button">Replay the opening</button></p></details>
+</div>
+</main>
+<script src="./river.js?v=phone-test" defer></script>
+<script src="./game.js?v=phone-test" defer></script>
+<script src="./fullscreen.js?v=focus" defer></script>
+<script src="./install.js" defer></script>
+</body>
+</html>

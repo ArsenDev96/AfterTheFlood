@@ -1,0 +1,227 @@
+*{box-sizing:border-box}
+:root{color-scheme:dark;--paper:#f5dfba;--dim:#c5ccbf;--line:#4f6563}
+body{margin:0;min-height:100dvh;background:radial-gradient(ellipse at 50% 0,#253d45 0,#18292f 48%,#111d25 100%);color:var(--paper);font:16px system-ui,sans-serif}
+main{width:min(100%,548px);margin:auto;padding:14px 13px calc(18px + env(safe-area-inset-bottom))}
+header,.objective,.readout{display:flex;align-items:center;justify-content:space-between;gap:10px}
+h1,h2,p{margin:0}
+h1{font:700 clamp(29px,7vw,43px)/1 Georgia,serif;letter-spacing:-.045em;text-shadow:0 2px 12px #0d1a1f}
+h2{font:700 clamp(17px,4.7vw,22px)/1.2 Georgia,serif}
+button,summary{font:650 14px system-ui;color:var(--paper);cursor:pointer;touch-action:manipulation}
+button{border:1px solid var(--line);background:linear-gradient(#34494a,#273b3f);border-radius:8px;min-height:44px;padding:0 11px;box-shadow:inset 0 1px #f7efcf13}
+button:focus-visible,summary:focus-visible{outline:2px solid #ffe098;outline-offset:2px}
+button:disabled{opacity:.48;cursor:default}
+button[hidden]{display:none}
+.primary,nav button[aria-current="step"]{background:linear-gradient(#f5d59c,#cf9d60);color:#292520;border-color:#e4bf86}
+nav{display:flex;gap:5px;margin:12px 0 9px}
+nav button{flex:1;min-height:38px;padding:0 5px;font-size:12px}
+nav button[data-cleared="true"]::after{content:' ✓';color:#9ad4bd}
+nav button[aria-current="step"][data-cleared="true"]::after{color:#305b4f}
+nav button[data-fresh="true"]{border-color:#f5d59c;box-shadow:0 0 0 2px #f5d59c55,inset 0 1px #f7efcf13}
+@media(prefers-reduced-motion:no-preference){
+  nav button[data-fresh="true"]{animation:fresh-board 1.6s ease-in-out infinite}
+}
+@keyframes fresh-board{50%{box-shadow:0 0 0 4px #f5d59c33,inset 0 1px #f7efcf13}}
+.objective{padding:3px 1px 7px}
+#progress{color:var(--dim);font-size:13px;white-space:nowrap}
+.board{position:relative;overflow:hidden;border:1px solid #888372;border-radius:14px;box-shadow:0 14px 44px #050d16a9,0 0 0 3px #0e1d24}
+canvas{width:100%;height:auto;display:block;touch-action:none;cursor:crosshair}
+#tip{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:var(--dim);margin:9px 0 0}
+#tip button{flex-shrink:0}
+.readout{margin:8px 0 3px;min-height:44px}
+.result-actions{display:flex;flex-shrink:0;gap:6px}
+#status{font-weight:650;font-size:14px}
+summary{padding:9px 0;color:var(--dim)}
+#hint{color:var(--dim);font-size:14px;margin:0 0 8px}
+#cut-buttons{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+#cut-buttons button{min-height:38px}
+/* Mill: tick any of the middle section's ropes, then cut them on the same step. */
+.group-cut{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:4px 0 0;padding:4px 10px 10px;
+  border:1px solid var(--line);border-radius:8px}
+.group-cut legend{padding:0 4px;font:650 14px system-ui;color:var(--paper)}
+.group-cut .group-note{flex-basis:100%;color:var(--dim);font-size:13px}
+.group-cut label{flex:1 1 calc(50% - 12px);display:flex;align-items:center;gap:8px;min-height:40px;font-size:14px}
+.group-cut label:has(input:disabled){opacity:.48}
+.group-cut input{flex:none;width:20px;height:20px;margin:0;accent-color:#7fd3ff}
+.group-cut input:focus-visible{outline:2px solid #ffe098;outline-offset:2px}
+.group-cut button{flex-basis:100%}
+.replay-intro{margin:0 0 8px}
+.replay-intro button{min-height:38px;font-size:13px}
+/* The gate's state at a glance: big words, an icon of the two arms (meeting when
+   closed, apart when open) and arrows for the way they are moving. Colour repeats it. */
+#gate-indicator{display:flex;align-items:center;gap:10px;min-height:40px;margin:0 0 6px;padding:4px 12px;
+  border:1px solid #6b5a52;border-radius:9px;background:#14232b;color:#f2c3a6;
+  font-size:19px;font-weight:800;letter-spacing:.03em;text-transform:uppercase}
+#gate-indicator[hidden]{display:none}
+#gate-indicator::before{content:"";flex:none;width:40px;height:12px;--gap:0px;
+  border-inline:4px solid #9b8b80;border-radius:2px;
+  background:linear-gradient(currentColor,currentColor) left/calc(50% - var(--gap)/2) 100% no-repeat,
+    linear-gradient(currentColor,currentColor) right/calc(50% - var(--gap)/2) 100% no-repeat}
+#gate-indicator::after{margin-left:auto;font-size:20px;letter-spacing:.12em}
+#gate-indicator[data-state="Opening"]{color:#ffe1a0}
+#gate-indicator[data-state="Opening"]::before,#gate-indicator[data-state="Closing"]::before{--gap:14px}
+#gate-indicator[data-state="Opening"]::after{content:"← →"}
+#gate-indicator[data-state="Closing"]::after{content:"→ ←"}
+#gate-indicator[data-state="Open"],#gate-indicator[data-state="Crossed"]{color:#aaf3bd}
+#gate-indicator[data-state="Open"]::before,#gate-indicator[data-state="Crossed"]::before{--gap:32px}
+.game-expanded #gate-indicator{min-height:34px;margin:0;font-size:17px}
+@media(min-width:650px) and (min-height:680px){main{width:min(100%,calc((100dvh - 205px)*.8 + 26px),548px)}}
+
+.view-controls{display:flex;flex-shrink:0;gap:6px}
+.view-controls button{white-space:nowrap}
+html:has(.game-expanded){overflow:hidden}
+.game-expanded{
+  position:fixed;
+  inset:0;
+  width:100%;
+  height:100dvh;
+  max-height:100%;
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  padding:max(4px,env(safe-area-inset-top)) max(4px,env(safe-area-inset-right))
+    max(4px,env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));
+  overflow:auto;
+  overscroll-behavior:contain;
+  background:radial-gradient(ellipse at 50% 0,#253d45,#111d25 85%);
+}
+.game-expanded > *{
+  flex-shrink:0;
+  width:min(100%, 780px);
+  margin-inline:auto;
+}
+.game-expanded h1,
+.game-expanded #levels,
+.game-expanded #tip{display:none}
+.game-expanded header{justify-content:flex-end}
+.game-expanded .objective{padding:0 4px}
+.game-expanded .board-stage{
+  display:grid;
+  place-items:center;
+  flex:1 0 160px;
+  min-height:0;
+  container-type:size;
+}
+.game-expanded .board{
+  width:min(100%, max(104px, calc((100cqh - 2px) * .8 + 2px)));
+  border-radius:8px;
+  box-shadow:none;
+}
+.game-expanded .readout{margin-block:0;padding-inline:4px}
+.game-expanded summary{padding:5px 4px}
+@media(max-width:380px){
+  header{flex-wrap:wrap}
+}
+
+.install-controls:has(button:not([hidden])){margin-top:8px}
+.install-controls button{min-height:44px}
+#install-help{margin-top:7px;color:var(--dim);font-size:14px;line-height:1.45}
+.game-expanded .install-controls{display:none}
+@media(display-mode:standalone){
+  main{padding-top:max(14px,env(safe-area-inset-top))}
+}
+
+
+.readout[data-result]{
+  --result-accent:#f5d59c;
+  padding:10px;
+  border:1px solid color-mix(in srgb,var(--result-accent) 38%,#253d45);
+  border-radius:10px;
+  background:color-mix(in srgb,var(--result-accent) 9%,#15262f);
+}
+.readout[data-result="lost"]{--result-accent:#f6b7a0}
+#result-title{
+  color:var(--result-accent);
+  font:700 clamp(18px,4.5vw,24px)/1.2 Georgia,serif;
+  margin-bottom:4px;
+}
+.readout[data-result] .result-actions{flex-wrap:wrap;justify-content:flex-end}
+.board[data-result="won"]{border-color:#f5d59c}
+.board[data-result="lost"]{border-color:#bb806a}
+@media(prefers-reduced-motion:no-preference){
+  .board[data-result="won"]::after{
+    content:"";
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+    border-radius:inherit;
+    box-shadow:inset 0 0 42px 8px #ffce7166;
+    animation:crossing-glow 1.5s ease-out forwards;
+  }
+}
+@keyframes crossing-glow{from{opacity:1}to{opacity:0}}
+#readout-slot:empty{min-height:44px}
+.board .readout[data-result]{
+  position:absolute;
+  z-index:1;
+  top:50%;
+  left:50%;
+  transform:translate(-50%,-50%);
+  width:min(320px,calc(100% - 16px));
+  max-height:calc(100% - 16px);
+  overflow:hidden;
+  margin:0;
+  padding:clamp(8px,3vw,16px);
+  flex-direction:column;
+  text-align:center;
+  box-shadow:0 8px 30px #08181dbb;
+}
+.board .readout[data-result] .result-actions{justify-content:center;flex-shrink:0}
+/* On a short board only the words scroll; the actions always stay in view. */
+.board .readout[data-result] .result-copy{min-height:0;overflow:auto;overscroll-behavior:contain}
+/* Keep the bridge (lower fifth of the board) and its payoff in view behind a win. */
+.board .readout[data-result="won"]{top:36%}
+/* Chapter screen: what the five boards restored, ticked (the tick is text, not colour). */
+#chapter-list{list-style:none;margin:6px auto 2px;padding:0;display:grid;gap:1px;width:max-content;max-width:100%;text-align:left;font-size:15px;font-weight:600;color:#dfe9e3}
+#chapter-list[hidden]{display:none}
+/* The chapter screen hangs from the top of the board so the finished bridge stays in
+   view below it, and never taller than the water above the bridge. */
+.board .readout[data-result="won"]:has(#chapter-list:not([hidden])){top:8px;transform:translateX(-50%);max-height:calc(77% - 8px);gap:8px}
+.board .readout[data-result="won"]:has(#chapter-list:not([hidden])) .result-actions button{flex:1 1 auto}
+@media(max-height:740px){#chapter-list{grid-template-columns:repeat(2,auto);column-gap:14px;font-size:14px}}
+
+
+#swipe-coach{
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  user-select:none;
+}
+#swipe-coach p{
+  position:absolute;
+  top:var(--coach-top,28%);
+  left:6%;
+  max-width:88%;
+  padding:5px 9px;
+  border:1px solid #efcc907d;
+  border-radius:8px;
+  background:#15262ff2;
+  color:var(--paper);
+  font-size:clamp(12px,3.5vw,16px);
+  font-weight:700;
+}
+.swipe-demo{
+  position:absolute;
+  top:var(--swipe-y);
+  left:var(--swipe-x);
+  width:16%;
+  border-top:2px dashed #ffedc4;
+  transform:translate(-50%,-50%) rotate(var(--swipe-angle));
+  filter:drop-shadow(0 1px 3px #09191c);
+}
+.swipe-demo span{
+  position:absolute;
+  top:-4px;
+  left:50%;
+  transform:translateX(-50%) rotate(calc(0rad - var(--swipe-angle)));
+  font-size:clamp(22px,7vw,34px);
+  line-height:1;
+}
+@media(prefers-reduced-motion:no-preference){
+  .swipe-demo span{animation:show-swipe 1.9s ease-in-out infinite}
+}
+@keyframes show-swipe{
+  0%,20%{left:0;opacity:1}
+  64%,80%{left:100%;opacity:1}
+  86%,99%{left:100%;opacity:0}
+  100%{left:0;opacity:0}
+}

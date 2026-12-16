@@ -1,0 +1,1224 @@
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const {resolve} = require('node:path');
+const {createContext, runInContext} = require('node:vm');
+
+const drawing = new Proxy({
+  createImageData:(width,height)=>({data:new Uint8ClampedArray(width*height*4)})
+}, {get:(target,key)=>target[key]??(()=>({addColorStop(){}}))});
+class Element {
+  constructor() {
+    this.events = {};
+    this.dataset = {};
+    this.classList = {remove(){},toggle(){}};
+    this.style = new Map();
+    this.style.setProperty = this.style.set.bind(this.style);
+  }
+  addEventListener(name, action) { this.events[name] = action; }
+  getContext() { return drawing; }
+  getBoundingClientRect() { return {left:0, top:0, width:480, height:600}; }
+  setAttribute() {}
+  append(...children) { for(const child of children)child.parentElement=this; }
+  replaceChildren() {}
+  setPointerCapture() {}
+  hasPointerCapture() { return false; }
+  focus() {}
+}
+const elements = new Map();
+const document = {
+  createElement:()=>new Element(),
+  querySelector:selector=>{
+    if(!elements.has(selector))elements.set(selector,new Element());
+    return elements.get(selector);
+  }
+};
+const data = new Map();
+const createGame = (storage, gameDocument, reducedMotion=false) => {
+  const context = createContext({
+    document:gameDocument,
+    requestAnimationFrame(){},
+    matchMedia:()=>({matches:reducedMotion}),
+    localStorage:{getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)}
+  });
+  const run = script=>runInContext(script,context);
+  for(const file of ['river.js','game.js'])run(readFileSync(resolve(__dirname,'../dist',file),'utf8'));
+  return run;
+};
+const run = createGame(data, document);
+const frames = (count,rate=60)=>run(`for(let i=0;i<${count};i++)advance(1/${rate});draw();`);
+const cut = (...indices)=>run(`${JSON.stringify(indices)}.forEach(i=>cut(i))`);
+const enter = stage=>run(`startLevel(${stage})`);
+const restart = ()=>elements.get('#reset').events.click();
+const next = ()=>elements.get('#next').events.click();
+const status = expected=>assert.equal(run('outcome'),expected,run('message.textContent'));
+function swipe(x,from,to){
+  const events=elements.get('canvas').events;
+  events.pointerdown({clientX:x,clientY:from,pointerId:1,button:0});
+  events.pointermove({clientX:x,clientY:to,pointerId:1});
+  events.pointerup({clientX:x,clientY:to,pointerId:1});
+}
+
+// --- The opening ---------------------------------------------------------------
+// A fresh save starts at the short Workshop opening, outside the five-board list.
+assert.equal(run('stage'),-1);
+assert.equal(run('level.name'),'Opening');
+assert.equal(run('levels.length'),5);
+assert.equal(run('levelButtons.length'),5);
+assert.equal(run('levelButtons.every((button,i)=>button.disabled===(i>0))'),true);
+assert.equal(run('rafts.length'),1);
+assert.equal(run('ropes.length'),1);
+assert.equal(run('buttons.length'),1);
+assert.equal(run('progress.textContent'),'0 / 1 raft');
+assert.equal(elements.get('#next').textContent,'Continue');
+// The swipe coach is shown on the opening's actual rope.
+const coachOnRope = (coachElement, game) => {
+  const [x,y]=game('(()=>{const r=ropes[0],e=endpoint(r),b=ropeBend(r,e);return [(r.x+2*b.x+e.x)/4/width*100,(r.y+2*b.y+e.y)/4/height*100];})()');
+  return Math.abs(parseFloat(coachElement.style.get('--swipe-x'))-x)<.01&&
+    Math.abs(parseFloat(coachElement.style.get('--swipe-y'))-y)<.01;
+};
+assert.equal(elements.get('#swipe-coach').hidden,false);
+assert.ok(coachOnRope(elements.get('#swipe-coach'),run),'the coach should sit on the opening rope');
+assert.match(elements.get('#swipe-coach-text').textContent,/rope/);
+// Untouched, the raft stays moored as long as the player likes.
+frames(600);
+assert.equal(run('rafts[0].x===level.rafts[0].x&&rafts[0].y===level.rafts[0].y'),true);
+// A swipe that misses the rope keeps the coach up.
+swipe(300,60,140);
+assert.equal(run('ropes[0].cut'),false);
+assert.equal(elements.get('#swipe-coach').hidden,false);
+// One swipe across the rope, where the coach points, releases the raft into the current.
+const coachX=parseFloat(elements.get('#swipe-coach').style.get('--swipe-x'))*4.8;
+const coachY=parseFloat(elements.get('#swipe-coach').style.get('--swipe-y'))*6;
+swipe(coachX,coachY-40,coachY+40);
+assert.equal(run('ropes[0].cut'),true);
+assert.equal(elements.get('#swipe-coach').hidden,true);
+assert.equal(run('message.textContent'),'The raft is free in the current.');
+assert.equal(data.get('after-the-flood-first-cut'),undefined,'saved only once the opening is complete');
+// The payoff waits for the real docking event: nothing restored until the raft seats.
+let steps=0;
+while(run('rafts[0].phase')!=='docked'&&steps<400){
+  assert.equal(run('outcome'),'');
+  assert.equal(run('crossed+restored'),0);
+  assert.equal(elements.get('#readout').parentElement,elements.get('#readout-slot'));
+  frames(1);steps++;
+}
+assert.equal(run('rafts[0].phase'),'docked');
+assert.ok(steps>100&&steps<240,'the raft should drift for a couple of seconds: '+steps);
+assert.ok(run('Math.abs(rafts[0].contact.x-rafts[0].target)')<4,'the raft should cross well inside the mooring');
+status('won');
+assert.equal(run('progress.textContent'),'1 / 1 raft');
+assert.match(run('message.textContent'),/carpenter is crossing/);
+assert.equal(data.get('after-the-flood-tutorial'),'1');
+assert.equal(data.get('after-the-flood-first-cut'),'1');
+assert.equal(data.get('after-the-flood-cleared'),undefined,'the opening is not one of the five boards');
+assert.equal(run('cleared'),0);
+// The carpenter crosses first; the workshop light comes on when they reach the door.
+assert.equal(elements.get('#next').hidden,true);
+frames(60);
+assert.ok(run('crossed>0&&crossed<1&&restored===0'));
+assert.equal(elements.get('#readout').parentElement,elements.get('#readout-slot'));
+frames(60);
+assert.equal(run('crossed'),1);
+assert.ok(run('restored>0'),'the light starts warming once the carpenter arrives');
+frames(60);
+assert.equal(run('restored'),1);
+assert.equal(elements.get('#readout').parentElement,elements.get('.board'));
+assert.equal(elements.get('#result-title').textContent,'The workshop is lit');
+assert.match(run('message.textContent'),/order you cut/);
+assert.equal(elements.get('#reset').textContent,'Replay');
+assert.equal(elements.get('#next').hidden,false);
+assert.equal(elements.get('#next').textContent,'Continue');
+// The one-cut win does not depend on when the rope is cut, the frame rate, or the input.
+for(const [wait,rate,input] of [[0,60,'swipe'],[95,30,'button'],[430,144,'swipe'],[7,120,'button'],[1000,24,'button']]){
+  restart();
+  assert.equal(run('stage'),-1);
+  frames(wait,rate);
+  if(input==='button')run('buttons[0].events.click()');
+  else swipe(coachX,coachY-40,coachY+40);
+  assert.equal(run('ropes[0].cut'),true);
+  frames(Math.ceil(3.2*rate),rate);
+  status('won');
+  assert.ok(run('Math.abs(rafts[0].contact.x-rafts[0].target)')<4);
+}
+frames(240);
+assert.equal(run('restored'),1);
+// Continue opens the existing Workshop board as the first challenge, with a cut-order hint.
+next();
+assert.equal(run('stage'),0);
+assert.equal(run('level.name'),'Workshop');
+assert.equal(run('outcome'),'');
+assert.equal(run('rafts.length'),2);
+assert.equal(run('ropes.length'),7);
+assert.match(run('message.textContent'),/left raft into gap 1 first/);
+assert.match(run('hint.textContent'),/order you cut/);
+assert.equal(elements.get('#next').hidden,true);
+assert.equal(elements.get('#next').textContent,'Continue to Bakery');
+// Each raft and its gap share a number; gap 2 waits on raft 1.
+assert.equal(run('waitingFor(rafts[1]).join()'),'0');
+assert.equal(run('waitingFor(rafts[0]).length'),0);
+assert.equal(run('ropes.some(workingRope)'),false,'nothing glows while every raft is moored');
+assert.equal(elements.get('#readout').parentElement,elements.get('#readout-slot'));
+assert.equal(run('levelButtons[1].disabled'),true);
+// The swipe was learned in the opening, so the Workshop opens without the coach.
+assert.equal(elements.get('#swipe-coach').hidden,true);
+
+// The Workshop current carries crests diagonally near the left bank and mostly downstream midriver.
+assert.ok(run(`(()=>{
+  const nearBank={x:150,y:150},midriver={x:285,y:150};
+  advectRiverPoint(nearBank,riverSideFlow,level.current.y,.16);
+  advectRiverPoint(midriver,riverSideFlow,level.current.y,.16);
+  return nearBank.x>173&&midriver.x<290&&nearBank.y===174&&midriver.y===174;
+})()`));
+// Detached contact foam rides that same local flow, so it bends at the Workshop bend
+// while midriver foam runs almost straight down.
+assert.ok(run(`(()=>{
+  foam.length=0;
+  foam.push({x:150,y:150,r:1,drift:.4,life:0,max:9,a:.5});
+  foam.push({x:285,y:150,r:1,drift:.4,life:0,max:9,a:.5});
+  const [bend,mid]=foam, bx=bend.x, mx=mid.x, by=bend.y;
+  for(let i=0;i<30;i++)moveFoam(1/60);
+  const across=bend.x-bx, straight=mid.x-mx;
+  return across>25 && across>straight*4 && straight<8 && bend.y-by>25 && foam.length===2;
+})()`),'detached foam should bend with the Workshop current near the left bank');
+
+enter(1);
+assert.equal(run('stage'),0);
+frames(600);
+assert.equal(run('rafts.every((raft,i)=>raft.x===level.rafts[i].x&&raft.y===level.rafts[i].y)'),true);
+swipe(240,80,125);
+assert.equal(run('ropes.some(rope=>rope.cut)'),false);
+swipe(66,228,320);
+assert.equal(elements.get('#swipe-coach').hidden,true);
+assert.equal(data.get('after-the-flood-first-cut'),'1');
+assert.equal(run('ropes.filter(rope=>rope.cut).length'),2);
+// The rope left on the left raft is named and drawn as the one doing the swinging.
+assert.equal(run('message.textContent'),'Only its lower rope holds the left raft now. It swings around that rope.');
+frames(10);
+assert.equal(run('workingRope(ropes[2])'),true);
+assert.equal(run('[3,4,5,6].some(i=>workingRope(ropes[i]))'),false);
+frames(120,30);
+assert.equal(run('rafts[0].phase'),'docked');
+assert.equal(run('message.textContent'),'The left raft is in gap 1. Gap 2 is open: the right raft can seat now.');
+assert.equal(run('waitingFor(rafts[1]).length'),0);
+assert.equal(run('workingRope(ropes[2])'),false,'a docked raft no longer swings');
+swipe(400,107,264);
+assert.equal(run('message.textContent'),'The right raft is loose. From here the current alone sets its path.');
+frames(220);
+status('won');
+assert.equal(data.get('after-the-flood-cleared'),'1');
+// Payoff: the carpenter lights the bridge lanterns and opens the workshop before the
+// panel offers Continue to Bakery; the newly unlocked Bakery tab is highlighted.
+assert.match(run('message.textContent'),/carpenter is crossing/);
+assert.equal(run('crossed>0&&crossed<1&&restored===0'),true);
+assert.equal(elements.get('#readout').parentElement,elements.get('#readout-slot'));
+assert.equal(elements.get('#next').hidden,true);
+assert.equal(run('levelButtons[1].disabled'),false);
+assert.equal(run('levelButtons[1].dataset.fresh'),'true');
+frames(240);
+assert.equal(run('crossed+restored'),2);
+assert.equal(elements.get('#readout').parentElement,elements.get('.board'));
+assert.equal(elements.get('#result-title').textContent,'Workshop reopened');
+assert.match(run('message.textContent'),/bakery is next/);
+assert.equal(elements.get('#reset').textContent,'Replay');
+assert.equal(elements.get('#next').hidden,false);
+assert.equal(elements.get('#next').textContent,'Continue to Bakery');
+
+restart();
+cut(0,1,2);
+frames(300);
+status('lost');
+assert.equal(run('message.textContent'),'The left raft passed right of gap 1. Its lower rope was gone, so nothing steered it in.');
+assert.equal(elements.get('#reset').textContent,'Try again');
+// The retry recalls the cause once, then the board reads as usual.
+restart();
+assert.equal(run('message.textContent'),'Try again. Last time, the left raft passed right of gap 1.');
+restart();
+assert.match(run('message.textContent'),/left raft into gap 1 first/);
+for(const last of [3,4,5,6]){
+  restart();
+  cut(...[3,4,5,6].filter(index=>index!==last));
+  frames(360);
+  assert.equal(run('message.textContent'),`The right raft is hanging on ${run(`ropes[${last}].say`)}, ${run('sideOf(rafts[1],rafts[1].x)')} gap 2.`);
+  assert.ok(run('rafts[1].y-level.rafts[1].y')>35);
+  assert.ok(run(`Math.hypot(ropes[${last}].x-endpoint(ropes[${last}]).x,ropes[${last}].y-endpoint(ropes[${last}]).y)-ropes[${last}].length<.5`));
+}
+// The lowest Workshop rope can swing the raft well past its intended line.
+restart();
+cut(0,1);
+frames(240);
+cut(3,4,5);
+frames(360);
+cut(6);
+frames(330);
+status('lost');
+assert.equal(run('message.textContent'),'The right raft passed right of gap 2. It was let go after hanging on its bottom rope.');
+restart();
+cut(0,1);
+frames(240);
+cut(3,4,5);
+frames(30);
+cut(6);
+frames(330);
+status('won');
+
+next();
+assert.equal(run('stage'),1);
+assert.match(run('message.textContent'),/committed to its path/);
+// Bakery has no docking order: colour-matched markers, no numbers, both gaps open.
+assert.equal(run('[0,1].map(markerLabel).join()'),',');
+assert.equal(run('rafts.every(raft=>!waitingFor(raft).length)'),true);
+cut(0,1,2,3);
+assert.equal(run('message.textContent'),'The left raft is loose. From here the current alone sets its path.');
+frames(310);
+status('lost');
+assert.equal(run('message.textContent'),'The left raft passed right of the left gap. Its bottom rope was gone, so nothing steered it in.');
+restart();
+assert.equal(run('message.textContent'),'Try again. Last time, the left raft passed right of the left gap.');
+// The Bakery trap: with its third rope gone, the bottom rope swings the right raft
+// past the bridge. It stays tied (no loss yet) and the player is told to restart.
+cut(4,5,6);
+assert.equal(run('message.textContent'),'Only its bottom rope holds the right raft now. It swings around that rope.');
+frames(130);
+assert.equal(run('message.textContent'),'The right raft passed left of the right gap. Its third rope was gone, so nothing steered it in.');
+frames(100);
+status('');
+assert.ok(run('rafts[1].y>bridgeY'));
+assert.equal(run('message.textContent'),'The right raft is stuck below the bridge on its bottom rope and can\'t reach the right gap. Restart to try again.');
+cut(7);
+frames(120);
+status('lost');
+assert.match(run('message.textContent'),/third rope was gone/);
+restart();
+cut(0,1,4,5);
+// Ropes left on a raft are named, and glow while they swing it.
+assert.equal(run('message.textContent'),'The right raft swings on its lower ropes.');
+frames(10);
+assert.equal(run('[2,3,6,7].every(i=>workingRope(ropes[i]))'),true);
+frames(150);
+assert.ok(run('rafts[0].y-level.rafts[0].y')>15);
+assert.ok(run('rafts[1].y-level.rafts[1].y')>15);
+assert.equal(run('message.textContent'),'The right raft is in the right gap. The left raft is still out.');
+cut(2,7);
+assert.equal(run('message.textContent'),'Only its bottom rope holds the left raft now. It swings around that rope.');
+run("for(let i=0;i<300&&!outcome;i++)advance(1/60)");
+status('won');
+// Bakery payoff: lights, open door, bread and steam come before Continue to Mill.
+assert.match(run('message.textContent'),/crossing to the bakery/);
+assert.equal(elements.get('#readout').parentElement,elements.get('#readout-slot'));
+assert.equal(data.get('after-the-flood-cleared'),'2');
+assert.equal(run('levelButtons[2].dataset.fresh'),'true');
+frames(240);
+assert.equal(run('crossed+restored'),2);
+assert.equal(elements.get('#readout').parentElement,elements.get('.board'));
+assert.equal(elements.get('#result-title').textContent,'The bakery is open');
+assert.equal(elements.get('#next').hidden,false);
+assert.equal(elements.get('#next').textContent,'Continue to Mill');
+next();
+assert.equal(run('levelButtons[2].dataset.fresh'),'false');
+assert.equal(run('stage'),2);
+// Mill: the outer rafts are stage 1, the middle section stage 2 and waits on both.
+assert.equal(run('[0,1,2].map(markerLabel).join()'),'1,1,2');
+assert.equal(run('waitLabel(rafts[2])'),'after both 1s');
+assert.match(run('message.textContent'),/opens once both of them are docked/);
+cut(6,7,8,9);
+assert.equal(run('message.textContent'),'The middle section is loose, but the middle gap only takes it once the left raft and the right raft have docked.');
+frames(360);
+status('lost');
+assert.equal(run('message.textContent'),'The middle section reached the middle gap before the left raft and the right raft had docked, so it could not seat.');
+restart();
+assert.match(run('message.textContent'),/^Try again\. Last time, the middle section reached the middle gap/);
+// One support docked: the middle gap says what it still needs.
+cut(0,1);
+frames(150);
+assert.equal(run('rafts[0].phase'),'docked');
+assert.equal(run('message.textContent'),'The left raft is in the left gap. The middle gap still needs the right raft.');
+assert.equal(run('waitLabel(rafts[2])'),'after 1 more');
+cut(3,4);
+frames(180);
+assert.equal(run('message.textContent'),'The right raft is in the right gap. The middle gap is open: the middle section can seat now.');
+assert.equal(run('waitingFor(rafts[2]).length'),0);
+for(const last of [6,7,8,9]){
+  restart();
+  cut(0,1,3,4);
+  frames(360);
+  assert.equal(run('progress.textContent'),'2 / 3 rafts');
+  cut(...[6,7,8,9].filter(index=>index!==last));
+  frames(360);
+  assert.ok(run('rafts[2].y-level.rafts[2].y')>60);
+  assert.ok(run('Math.abs(rafts[2].x-rafts[2].target)')>50);
+  cut(last);
+  frames(360);
+  status('lost');
+  assert.match(run('message.textContent'),/^The middle section passed (left|right) of the middle gap\. It was let go after hanging on a (left|right)-bank rope\.$/);
+}
+restart();
+cut(0,1,3,4);
+frames(360);
+// A single real-time swipe across the four ropes while the top raft is centered.
+const millSwipe=elements.get('canvas').events;
+const millPointer={clientY:120,pointerId:3,button:0};
+millSwipe.pointerdown({...millPointer,clientX:44});
+for(let x=64;x<=444;x+=20){
+  millSwipe.pointermove({...millPointer,clientX:x});
+  frames(2);
+}
+millSwipe.pointerup({...millPointer,clientX:444});
+assert.equal(run('ropes.slice(6).every(rope=>rope.cut)'),true);
+run("for(let i=0;i<330&&!outcome;i++)advance(1/60)");
+status('won');
+assert.equal(data.get('after-the-flood-cleared'),'3');
+// Mill payoff: the wheel spins up and throws spray before Continue to Sluice.
+assert.match(run('message.textContent'),/wheel is starting to turn/);
+assert.equal(elements.get('#readout').parentElement,elements.get('#readout-slot'));
+const turnEarly=run('wheelTurn');
+frames(240);
+assert.ok(run('wheelTurn')-turnEarly>4,'the wheel keeps turning, faster once running');
+assert.equal(run('crossed+restored'),2);
+assert.equal(elements.get('#result-title').textContent,'The watermill is running');
+assert.equal(elements.get('#readout').parentElement,elements.get('.board'));
+assert.equal(elements.get('#next').hidden,false);
+assert.equal(elements.get('#next').textContent,'Continue to Sluice');
+assert.equal(run('levelButtons[3].dataset.fresh'),'true');
+next();
+assert.equal(run('stage'),3);
+assert.equal(elements.get('#gate-indicator').textContent,'Gate closed');
+function releaseSluice(){
+  const events=elements.get('canvas').events;
+  events.pointerdown({clientX:65,clientY:112,pointerId:2,button:0});
+  events.pointermove({clientX:415,clientY:112,pointerId:2});
+  events.pointerup({clientX:415,clientY:112,pointerId:2});
+  assert.equal(run('ropes.every(rope=>rope.cut)'),true);
+}
+// An early release hits the fully closed gate, even on a centered trajectory. The loss
+// says how early, from the gate state recorded when the raft got there.
+releaseSluice();
+frames(66);
+status('lost');
+assert.equal(run('rafts[0].againstGate'),true);
+assert.equal(run('message.textContent'),'The raft reached the closed gate a moment before it began to open.');
+assert.equal(elements.get('#readout').parentElement,elements.get('.board'));
+
+restart();
+assert.equal(run('message.textContent'),'Try again. Last time, the raft reached the closed gate a moment before it began to open.');
+assert.equal(run('ghostArrivals.length'),1);
+frames(228);
+releaseSluice();
+frames(80);
+status('lost');
+assert.equal(run('gateState().label'),'Closed');
+assert.equal(run('message.textContent'),'The raft reached the gate a moment after it had closed.');
+
+// A raft with one rope attached remains playable even when the gate closes.
+restart();
+cut(0);
+frames(330);
+status('');
+assert.equal(run('gateState().label'),'Closed');
+assert.equal(run('rafts[0].againstGate'),true);
+assert.equal(run('Boolean(buttons[1].disabled)'),false);
+assert.equal(run('message.textContent'),'The raft is resting against the closed gate, still held by its right rope.');
+run('buttons[1].events.click()');
+frames(30);
+status('lost');
+assert.equal(run('message.textContent'),'The raft was resting against the closed gate when its last rope went, so the current pinned it there.');
+
+// Both arms retract fully, so a raft released at either bank keeps drifting there.
+for(const first of [0,1]){
+  restart();
+  cut(first);
+  frames(165);
+  assert.equal(run('gateState().label'),'Open');
+  const releaseX=run('rafts[0].x');
+  assert.ok(Math.abs(releaseX-240)>110);
+  cut(1-first);
+  frames(45);
+  status('');
+  assert.ok(run('rafts[0].y-level.gate.y')>35);
+  assert.ok(Math.abs(run('rafts[0].x')-releaseX)<10);
+  frames(150);
+  status('lost');
+  assert.match(run('message.textContent'),/^The raft passed (left|right) of the dock\. It was let go after hanging on its (left|right) rope\.$/);
+}
+
+restart();
+frames(950); // Wait through two full gate cycles.
+assert.equal(run('rafts[0].y'),149);
+assert.equal(elements.get('#gate-indicator').textContent,'Gate opening');
+releaseSluice();
+frames(330);
+status('won');
+assert.equal(elements.get('#gate-indicator').textContent,'Gate crossed');
+assert.equal(data.get('after-the-flood-cleared'),'4');
+frames(120);
+assert.equal(run('restored'),1);
+assert.equal(elements.get('#result-title').textContent,'The sluice is working');
+assert.equal(elements.get('#next').textContent,'Continue to Locks');
+assert.equal(elements.get('#next').hidden,false);
+
+next();
+assert.equal(run('stage'),4);
+assert.equal(run('rafts.length'),2);
+assert.equal(run('ropes.length'),6);
+assert.equal(elements.get('#gate-indicator').textContent,'Gate closed');
+assert.equal(run('progress.textContent'),'0 / 2 rafts');
+// One horizontal swipe releases a single raft by cutting its three ropes together.
+function releaseLock(from,to){
+  const events=elements.get('canvas').events;
+  events.pointerdown({clientX:from,clientY:108,pointerId:5,button:0});
+  events.pointermove({clientX:to,clientY:108,pointerId:5});
+  events.pointerup({clientX:to,clientY:108,pointerId:5});
+}
+// Off-course miss: leave the upper raft on one rope so it swings off its mooring, then cut it.
+cut(1,2);
+frames(240);
+assert.ok(run('level.rafts[0].x-rafts[0].x')>14);
+frames(318); // Release off-center during the next opening, clear of the gate.
+cut(0);
+frames(480);
+status('lost');
+assert.equal(run('message.textContent'),'The left raft passed left of lock A. It was let go after hanging on its left rope.');
+assert.equal(elements.get('#readout').dataset.result,'lost');
+assert.equal(elements.get('#readout').parentElement,elements.get('.board'));
+assert.equal(elements.get('#reset').textContent,'Try again');
+
+// Winning route: the player chooses an order. Release one raft, dock it, then the other.
+restart();
+assert.equal(elements.get('#result-title').hidden,true);
+assert.equal(elements.get('#readout').dataset.result,undefined);
+assert.equal(elements.get('#readout').parentElement,elements.get('#readout-slot'));
+assert.equal(elements.get('#reset').textContent,'Restart');
+frames(80);
+releaseLock(95,250);
+assert.equal(run('ropes.slice(0,3).every(rope=>rope.cut)'),true);
+assert.equal(run('ropes.slice(3).some(rope=>rope.cut)'),false);
+frames(300);
+assert.equal(run('rafts[0].phase'),'docked');
+assert.equal(run('progress.textContent'),'1 / 2 rafts');
+frames(100);
+releaseLock(240,395);
+assert.equal(run('ropes.slice(3).every(rope=>rope.cut)'),true);
+frames(360);
+status('won');
+assert.equal(data.get('after-the-flood-cleared'),'5');
+frames(150);
+assert.equal(elements.get('#result-title').textContent,'Chapter complete');
+assert.equal(elements.get('#readout').dataset.result,'won');
+assert.equal(elements.get('#readout').parentElement,elements.get('.board'));
+assert.equal(elements.get('#reset').textContent,'Replay Locks');
+assert.equal(elements.get('#next').hidden,false);
+assert.equal(elements.get('#next').textContent,'Replay from Workshop');
+assert.equal(elements.get('#chapter-list').hidden,false);
+
+// Progress saved before the demo existed should introduce swiping on the resumed board.
+const resumedElements = new Map();
+const resumedDocument = {
+  ...document,
+  querySelector(selector){
+    if(!resumedElements.has(selector))resumedElements.set(selector,new Element());
+    return resumedElements.get(selector);
+  }
+};
+const resumedData = new Map([['after-the-flood-cleared','3']]);
+const resume = createGame(resumedData,resumedDocument);
+const coach = resumedElements.get('#swipe-coach');
+const toggle = resumedElements.get('#swipe-toggle');
+// A save from before the opening existed resumes its board, Sluice, with its unlocks.
+assert.equal(resume('stage'),3);
+assert.equal(resume('level.name'),'Sluice');
+assert.equal(resume('levelButtons.map(button=>button.disabled).join()'),'false,false,false,false,true');
+assert.equal(resume('levelButtons.every(button=>button.dataset.fresh==="false")'),true);
+assert.equal(resumedData.get('after-the-flood-tutorial'),undefined);
+assert.equal(coach.hidden,false);
+assert.ok(parseFloat(coach.style.get('--swipe-y'))<25);
+resume('cut(0)');
+assert.equal(coach.hidden,true);
+assert.equal(resumedData.get('after-the-flood-first-cut'),'1');
+const reloaded = createGame(resumedData,resumedDocument);
+assert.equal(reloaded('level.name'),'Sluice');
+assert.equal(coach.hidden,true);
+toggle.events.click();
+assert.equal(coach.hidden,false);
+toggle.events.click();
+assert.equal(coach.hidden,true);
+// The Sluice board still plays from a resumed save.
+reloaded('for(let i=0;i<950;i++)advance(1/60)');
+reloaded('cut(0);cut(1)');
+reloaded('for(let i=0;i<330;i++)advance(1/60)');
+assert.equal(reloaded('outcome'),'won');
+assert.equal(resumedData.get('after-the-flood-cleared'),'4');
+// A returning player can replay the opening; it leaves their unlocks alone.
+resumedElements.get('#replay-intro').events.click();
+assert.equal(reloaded('stage'),-1);
+assert.equal(coach.hidden,false,'the opening always shows the coach on its rope');
+reloaded('buttons[0].events.click()');
+reloaded('for(let i=0;i<500;i++)advance(1/60)');
+assert.equal(reloaded('outcome+":"+restored'),'won:1');
+assert.equal(resumedData.get('after-the-flood-cleared'),'4');
+assert.equal(resumedData.get('after-the-flood-tutorial'),'1');
+resumedElements.get('#next').events.click();
+assert.equal(reloaded('level.name'),'Workshop');
+assert.equal(reloaded('levelButtons.map(button=>button.disabled).join()'),'false,false,false,false,false');
+// With the opening done, a reload resumes the furthest board again.
+assert.equal(createGame(resumedData,resumedDocument)('level.name'),'Locks');
+
+const isolated = () => {
+  const own = new Map();
+  return {elements:own, document:{...document, querySelector(selector){
+    if(!own.has(selector))own.set(selector,new Element());
+    return own.get(selector);
+  }}};
+};
+// An earlier save that only cut a rope (no board cleared yet) resumes at the Workshop.
+{
+  const {document:doc} = isolated();
+  const game = createGame(new Map([['after-the-flood-first-cut','1']]),doc);
+  assert.equal(game('stage'),0);
+  assert.equal(game('level.name'),'Workshop');
+}
+// Leaving mid-opening (rope cut, raft not yet docked) starts the opening again next time.
+{
+  const store = new Map();
+  const {document:doc} = isolated();
+  const game = createGame(store,doc);
+  game('cut(0);for(let i=0;i<60;i++)advance(1/60)');
+  assert.equal(game('outcome'),'');
+  assert.equal(store.size,0);
+  assert.equal(createGame(store,isolated().document)('level.name'),'Opening');
+}
+// Status lines describe rafts, ropes and gaps; none spells out a cut order.
+const spoiler = /\bcut\b[^.]*\b(first|then|next|before|after)\b|\b(first|then|next|before|after)\b[^.]*\bcut\b/i;
+function watch(game){
+  const seen=[];
+  const note=()=>{const text=game('message.textContent');if(seen.at(-1)!==text)seen.push(text);};
+  note();
+  return {seen,note,step(count){for(let i=0;i<count;i++){game('advance(1/60)');note();}}};
+}
+
+// Fresh opening -> Workshop: a failed attempt, a retry that wins, then Bakery.
+{
+  const store = new Map();
+  const {elements:own, document:doc} = isolated();
+  const game = createGame(store,doc);
+  const log = watch(game);
+  game('cut(0)');log.step(400);
+  assert.equal(game('restored'),1);
+  own.get('#next').events.click();
+  assert.equal(game('level.name'),'Workshop');
+  // Freeing the right raft first: told at once, and again as the cause of the loss.
+  game('[3,4,5,6].forEach(i=>cut(i))');log.note();
+  assert.equal(game('message.textContent'),'The right raft is loose, but gap 2 only takes it once the left raft has docked.');
+  log.step(300);
+  assert.equal(game('outcome'),'lost');
+  assert.equal(own.get('#result-title').textContent,'A raft was lost');
+  assert.equal(game('message.textContent'),'The right raft reached gap 2 before the left raft had docked, so it could not seat.');
+  assert.equal(own.get('#reset').textContent,'Try again');
+  assert.equal(own.get('#readout').parentElement,own.get('.board'));
+  own.get('#reset').events.click();log.note();
+  assert.equal(game('message.textContent'),'Try again. Last time, the right raft reached gap 2 before the left raft had docked.');
+  assert.equal(own.get('#readout').parentElement,own.get('#readout-slot'));
+  // The retry: same physics, same winning route.
+  game('cut(0);cut(1)');log.note();log.step(240);
+  assert.match(game('message.textContent'),/Gap 2 is open/);
+  game('cut(3);cut(4);cut(5)');log.note();
+  assert.equal(game('message.textContent'),'Only its bottom rope holds the right raft now. It swings around that rope.');
+  log.step(20);game('cut(6)');log.note();log.step(160);
+  assert.equal(game('outcome'),'won');
+  assert.equal(store.get('after-the-flood-cleared'),'1');
+  assert.equal(own.get('#next').hidden,true,'Continue waits for the payoff');
+  log.step(240);
+  assert.equal(own.get('#readout').parentElement,own.get('.board'));
+  assert.equal(own.get('#next').textContent,'Continue to Bakery');
+  assert.equal(game('levelButtons[1].dataset.fresh'),'true');
+  own.get('#next').events.click();
+  assert.equal(game('stage'),1);
+  assert.equal(game('level.name'),'Bakery');
+  assert.equal(game('levelButtons[1].dataset.fresh'),'false');
+  for(const text of [...log.seen,game('levels[0].hint'),game('levels[0].intro')])
+    assert.doesNotMatch(text,spoiler,'status should not reveal a cut order');
+  // A reload resumes at Bakery with the opening and Workshop behind it.
+  assert.equal(createGame(store,isolated().document)('level.name'),'Bakery');
+}
+// Tapping Workshop during the opening is a deliberate skip, remembered on reload.
+{
+  const store = new Map();
+  const {elements:own, document:doc} = isolated();
+  const game = createGame(store,doc);
+  assert.equal(game('level.name'),'Opening');
+  game('levelButtons[0].events.click()');
+  assert.equal(game('level.name'),'Workshop');
+  assert.equal(store.get('after-the-flood-tutorial'),'skipped');
+  assert.equal(store.get('after-the-flood-first-cut'),undefined);
+  assert.equal(own.get('#swipe-coach').hidden,false,'a player who skipped still gets the coach');
+  assert.equal(store.get('after-the-flood-cleared'),undefined);
+  const again = isolated();
+  const reloaded = createGame(store,again.document);
+  assert.equal(reloaded('level.name'),'Workshop');
+  // The opening stays replayable, and finishing it records completion.
+  again.elements.get('#replay-intro').events.click();
+  assert.equal(reloaded('stage'),-1);
+  reloaded('buttons[0].events.click()');
+  reloaded('for(let i=0;i<500;i++)advance(1/60)');
+  assert.equal(reloaded('outcome+":"+restored'),'won:1');
+  assert.equal(store.get('after-the-flood-tutorial'),'1');
+  // Leaving a replay through the tabs does not turn completion back into a skip.
+  again.elements.get('#replay-intro').events.click();
+  reloaded('levelButtons[0].events.click()');
+  assert.equal(store.get('after-the-flood-tutorial'),'1');
+}
+// A skip after cutting the opening rope keeps that first cut, so the coach stays retired.
+{
+  const store = new Map();
+  const game = createGame(store,isolated().document);
+  game('cut(0);levelButtons[0].events.click()');
+  assert.equal(store.get('after-the-flood-tutorial'),'skipped');
+  assert.equal(store.get('after-the-flood-first-cut'),'1');
+}
+// Reduced motion: the Workshop payoff is shown finished the moment the right raft docks.
+{
+  const store = new Map([['after-the-flood-tutorial','1'],['after-the-flood-first-cut','1']]);
+  const {elements:own, document:doc} = isolated();
+  const game = createGame(store,doc,true);
+  assert.equal(game('level.name'),'Workshop');
+  game('cut(0);cut(1);for(let i=0;i<240;i++)advance(1/60);[3,4,5,6].forEach(i=>cut(i))');
+  let count=0;
+  while(game('outcome')===''&&count<400){game('advance(1/60)');count++;}
+  assert.equal(game('outcome'),'won');
+  assert.equal(game('crossed+restored'),2);
+  assert.equal(own.get('#readout').parentElement,own.get('.board'));
+  assert.equal(own.get('#next').textContent,'Continue to Bakery');
+  assert.equal(own.get('#next').hidden,false);
+}
+// Reduced motion: Bakery and Mill show their finished payoff the moment the last raft
+// docks; the wheel stays still.
+for(const [stage,cuts,title,nextText] of [
+  [1,'cut(0);cut(1);cut(2);cut(4);cut(5)','The bakery is open','Continue to Mill'],
+  [2,'cut(0);cut(1);cut(3);cut(4);for(let i=0;i<360;i++)advance(1/60);cut(6);cut(7);cut(8);cut(9)','The watermill is running','Continue to Sluice']]){
+  const store = new Map([['after-the-flood-tutorial','1'],['after-the-flood-first-cut','1'],['after-the-flood-cleared',String(stage)]]);
+  const {elements:own, document:doc} = isolated();
+  const game = createGame(store,doc,true);
+  assert.equal(game('stage'),stage);
+  game(cuts);
+  let count=0;
+  while(game('outcome')===''&&count<600){game('advance(1/60)');count++;}
+  assert.equal(game('outcome'),'won');
+  assert.equal(game('crossed+restored'),2);
+  assert.equal(own.get('#result-title').textContent,title);
+  assert.equal(own.get('#readout').parentElement,own.get('.board'));
+  assert.equal(own.get('#next').textContent,nextText);
+  game('for(let i=0;i<60;i++)advance(1/60)');
+  assert.equal(game('wheelTurn'),0);
+}
+// Bakery and Mill status lines, across wins, misses and the trap, never state a cut order.
+for(const [stage,plans] of [
+  [1,[[[0,1,2,3],400],[[4,5,6],300],[[7],200],[[4,5],200],[[0,1],60],[[2],300]]],
+  [2,[[[6,7,8,9],360],[[0,1],200],[[3,4],200],[[6,7],120],[[8,9],400]]]]){
+  const {document:doc} = isolated();
+  const game = createGame(new Map([['after-the-flood-tutorial','1'],['after-the-flood-cleared','5']]),doc);
+  game(`startLevel(${stage})`);
+  const log = watch(game);
+  for(const [cuts,count] of plans){
+    if(game('outcome'))game(`startLevel(${stage})`);
+    game(`${JSON.stringify(cuts)}.forEach(i=>cut(i))`);log.note();log.step(count);
+  }
+  for(const text of [...log.seen,game('level.hint')])assert.doesNotMatch(text,spoiler,text);
+}
+// Reduced motion: the restored scene and the Continue button appear as the raft docks.
+{
+  const {elements:own, document:doc} = isolated();
+  const game = createGame(new Map(),doc,true);
+  assert.equal(game('level.name'),'Opening');
+  assert.equal(own.get('#swipe-coach').hidden,false);
+  game('buttons[0].events.click()');
+  let count=0;
+  while(game('rafts[0].phase')!=='docked'&&count<400){game('advance(1/60)');count++;}
+  assert.equal(game('outcome'),'won');
+  assert.equal(game('crossed'),1);
+  assert.equal(game('restored'),1);
+  assert.equal(own.get('#readout').parentElement,own.get('.board'));
+  assert.equal(own.get('#next').hidden,false);
+  assert.equal(own.get('#next').textContent,'Continue');
+  own.get('#next').events.click();
+  assert.equal(game('level.name'),'Workshop');
+}
+// --- Sluice and Locks: the chapter finale ------------------------------------------
+const gameAt = (cleared,reduced=false,extra=[]) => {
+  const store = new Map([['after-the-flood-tutorial','1'],['after-the-flood-first-cut','1'],['after-the-flood-cleared',String(cleared)],...extra]);
+  const own = isolated();
+  const game = createGame(store,own.document,reduced);
+  const watch = () => { const seen=[game('message.textContent')]; return {seen,step:(count)=>{
+    for(let i=0;i<count&&!game('outcome');i++){game('advance(1/60)');const m=game('message.textContent');if(m!==seen.at(-1))seen.push(m);} }}; };
+  return {store,own,game,watch,
+    until:(test,limit=900)=>{let n=0;while(!game(test)&&n<limit){game('advance(1/60)');n++;}return n;}};
+};
+// The gate's numbers and cycle are unchanged, and the strip draws the same states the
+// simulation uses at every moment of the cycle.
+{
+  const {game} = gameAt(5);
+  assert.equal(game('JSON.stringify(levels[3].gate)'),'{"x":240,"y":305,"period":7.2,"opens":1.1,"openAt":1.8,"closes":4.05,"closedAt":4.75}');
+  assert.equal(game('JSON.stringify(levels[4].gate)'),'{"x":240,"y":305,"period":6.8,"opens":1,"openAt":1.7,"closes":3.75,"closedAt":4.45}');
+  for(const stage of [3,4]){
+    game(`startLevel(${stage})`);
+    const labels=new Set();
+    for(let i=0;i<500;i++){
+      game('gateTime+=1/60');
+      assert.equal(game('JSON.stringify(gateState())'),game('JSON.stringify(gateStateAt(gateTime%level.gate.period))'));
+      labels.add(game('gateState().label'));
+    }
+    assert.deepEqual([...labels].sort(),['Closed','Closing','Open','Opening']);
+  }
+}
+// Sluice: a loose raft is told when it will reach the gate, and it gets there on time.
+{
+  const {game,watch,until} = gameAt(3);
+  game('for(let i=0;i<30;i++)advance(1/60)');
+  const releasedAt=game('gateTime');
+  const w=watch();
+  game('cut(0);cut(1)');
+  w.seen.push(game('message.textContent'));
+  const eta=Number(/about ([\d.]+) s/.exec(game('message.textContent'))[1]);
+  assert.ok(eta>.9&&eta<1.3,'about a second, as the intro says');
+  until('arrivals.length');
+  assert.ok(Math.abs(game('gateTime')-releasedAt-eta)<.15,'the raft arrives when the line said');
+  assert.ok(Math.abs(game('arrivals[0].t')-game('rafts[0].etaMark'))<.15,'the solid mark lands on the dashed one');
+  w.step(400);
+  assert.equal(game('outcome'),'won');
+  assert.ok(w.seen.includes('The raft is through the gate.'));
+  // The payoff restores the sluice before the panel: the gate stands fully open.
+  assert.equal(game('readout.dataset.result'),undefined);
+  until('restored===1',400);
+  assert.equal(game('readout.dataset.result'),'won');
+  assert.equal(game('resultTitle.textContent'),'The sluice is working');
+  assert.equal(game('next.textContent'),'Continue to Locks');
+  assert.equal(game('levelButtons[4].dataset.fresh'),'true');
+}
+// Sluice: the three failure kinds stay distinct, and each retry recalls the last cause.
+{
+  const {game,watch} = gameAt(3);
+  // Released late: the closing arms catch the loose raft and the gate shuts on it.
+  game('for(let i=0;i<204;i++)advance(1/60);cut(0);cut(1)');
+  let w=watch();w.step(400);
+  assert.equal(game('outcome'),'lost');
+  assert.ok(w.seen.includes('The raft is pressed against the closing gate.'));
+  assert.equal(game('message.textContent'),'The gate had been closing for 0.4 s when the raft reached it, and it shut against the raft.');
+  // Released a little earlier: through the gate, but the closing arm pushed it off the dock.
+  game('reset.events.click()');
+  assert.equal(game('message.textContent'),'Try again. Last time, the gate had been closing for 0.4 s when the raft reached it.');
+  game('for(let i=0;i<180;i++)advance(1/60);cut(0);cut(1)');
+  w=watch();w.step(600);
+  assert.equal(game('outcome'),'lost');
+  assert.equal(game('message.textContent'),'The raft passed right of the dock. It got through the gate, but the closing gate pushed it aside.');
+  // Still held by a rope: resting against the gate is not a loss.
+  game('reset.events.click()');
+  w=watch();game('cut(0)');w.step(330);
+  assert.equal(game('outcome'),'');
+  assert.ok(w.seen.some(m=>/^The raft is resting against the (closing|closed) gate, still held by its right rope\.$/.test(m)));
+  // Successful retry on a later opening.
+  game('reset.events.click()');
+  game('for(let i=0;i<440;i++)advance(1/60);cut(0);cut(1)');
+  w=watch();w.step(500);
+  assert.equal(game('outcome'),'won');
+}
+// Locks: letters and colours tie each raft to its ropes and lock; feedback names each
+// raft on its own, including one docking while the other is still out.
+{
+  const {store,own,game,watch,until} = gameAt(4);
+  assert.equal(game('level.name'),'Locks');
+  assert.equal(game('markerLabel(0)+markerLabel(1)'),'AB');
+  assert.equal(game('ropes.map(rope=>level.letters[rope.raft]).join("")'),'AAABBB');
+  assert.equal(game('buttons.map(button=>button.textContent.slice(-1)).join("")'),'AAABBB');
+  const w=watch();
+  game('cut(0);cut(2)');
+  assert.equal(game('message.textContent'),'Only its centre rope holds the left raft now. It swings around that rope.');
+  w.step(400);
+  assert.equal(game('message.textContent'),'The left raft is hanging on its centre rope, in line with lock A.');
+  until('gateState().label==="Opening"');
+  game('cut(1)');
+  assert.equal(game('message.textContent'),'The left raft is loose. It will reach the gate in about 1.1 s.');
+  until('rafts[0].phase==="docked"');
+  assert.equal(game('message.textContent'),'The left raft is in lock A. The right raft is still out.');
+  assert.equal(game('progress.textContent'),'1 / 2 rafts');
+  // The right raft released while the gate is shut fails on its own account.
+  until('gateState().label==="Closed"');
+  game('cut(3);cut(4);cut(5)');
+  w.step(300);
+  assert.equal(game('outcome'),'lost');
+  assert.match(game('message.textContent'),/^The right raft reached the (closed gate [\d.]+ s before it began to open|gate [\d.]+ s after it had closed)\.$/);
+  game('reset.events.click()');
+  assert.match(game('message.textContent'),/^Try again\. Last time, the right raft reached/);
+  assert.equal(game('ghostArrivals.map(mark=>mark.index).join()'),'0,1');
+  // Retry: release each raft in its own opening.
+  until('gateState().label==="Opening"');game('cut(0);cut(1);cut(2)');
+  until('rafts[0].phase==="docked"');
+  until('gateState().label==="Opening"');game('cut(3);cut(4);cut(5)');
+  until('outcome');
+  assert.equal(game('outcome'),'won');
+  assert.equal(store.get('after-the-flood-cleared'),'5');
+  // The final crossing in use, then the chapter screen.
+  assert.equal(game('readout.dataset.result'),undefined);
+  until('restored===1',400);
+  assert.equal(own.elements.get('#result-title').textContent,'Chapter complete');
+  assert.equal(own.elements.get('#chapter-list').hidden,false);
+  assert.equal(own.elements.get('#reset').textContent,'Replay Locks');
+  assert.equal(own.elements.get('#next').textContent,'Replay from Workshop');
+  // Chapter completion survives a reload: the restored scene and its panel come back.
+  const again = isolated();
+  const reloaded = createGame(store,again.document);
+  assert.equal(reloaded('level.name+":"+outcome+":"+restored'),'Locks:won:1');
+  assert.equal(reloaded('rafts.every(raft=>raft.phase==="docked")'),true);
+  assert.equal(again.elements.get('#result-title').textContent,'Chapter complete');
+  assert.equal(again.elements.get('#chapter-list').hidden,false);
+  assert.equal(reloaded('levelButtons.every(button=>!button.disabled&&button.dataset.cleared===String(levelButtons.indexOf(button)<5))'),true);
+  // Replaying any board keeps progress: Locks itself, then the Workshop and back.
+  again.elements.get('#reset').events.click();
+  assert.equal(reloaded('level.name+":"+outcome'),'Locks:');
+  assert.equal(again.elements.get('#chapter-list').hidden,true);
+  reloaded('levelButtons[1].events.click()');
+  assert.equal(reloaded('level.name'),'Bakery');
+  reloaded('cut(0);cut(1);cut(2);cut(3)');
+  reloaded('for(let i=0;i<600&&!outcome;i++)advance(1/60)');
+  assert.equal(reloaded('outcome'),'lost');
+  assert.equal(store.get('after-the-flood-cleared'),'5');
+  assert.equal(reloaded('levelButtons.every(button=>!button.disabled)'),true);
+  assert.equal(createGame(store,isolated().document)('level.name+":"+outcome'),'Locks:won');
+  // From the chapter screen, Replay from Workshop starts the first board.
+  const third = isolated();
+  const fromChapter = createGame(store,third.document);
+  third.elements.get('#next').events.click();
+  assert.equal(fromChapter('level.name+":"+outcome'),'Workshop:');
+  assert.equal(store.get('after-the-flood-cleared'),'5');
+}
+// Locks: the closing gate pushing a raft out of its lane is named as the cause.
+{
+  const {game,watch} = gameAt(4);
+  game('for(let i=0;i<156;i++)advance(1/60);cut(0);cut(1);cut(2)');
+  const w=watch();w.step(600);
+  assert.equal(game('outcome'),'lost');
+  assert.equal(game('message.textContent'),'The left raft passed right of lock A. It got through the gate, but the closing gate pushed it aside.');
+}
+// Legacy saves: a Locks save still plays Locks; a save that had already cleared all five
+// boards (before the chapter screen existed) opens on the chapter screen.
+{
+  const {game} = gameAt(4,false,[]);
+  assert.equal(game('level.name+":"+outcome'),'Locks:');
+  const legacy = new Map([['after-the-flood-cleared','5']]);
+  const own = isolated();
+  const done = createGame(legacy,own.document);
+  assert.equal(done('level.name+":"+outcome'),'Locks:won');
+  assert.equal(own.elements.get('#swipe-coach').hidden,true);
+  assert.equal(own.elements.get('#result-title').textContent,'Chapter complete');
+  assert.equal(legacy.get('after-the-flood-cleared'),'5');
+}
+// Reduced motion: Sluice and Locks show the restored scene and panel the moment the last
+// raft docks; the keyboard Cut buttons still finish both boards.
+for(const [stage,title,nextText] of [[3,'The sluice is working','Continue to Locks'],[4,'Chapter complete','Replay from Workshop']]){
+  const {own,game,until} = gameAt(stage,true);
+  until('gateState().label==="Opening"');
+  game('buttons.forEach(button=>button.events.click({detail:0}))');
+  until('outcome');
+  assert.equal(game('outcome'),'won');
+  assert.equal(game('crossed+restored'),2);
+  assert.equal(own.elements.get('#result-title').textContent,title);
+  assert.equal(own.elements.get('#next').textContent,nextText);
+  assert.equal(own.elements.get('#next').hidden,false);
+  assert.equal(game('keyboardCut'),true);
+}
+// Mill middle release window with the Cut controls (keyboard), kept as the baseline for
+// real-phone comparison: with both supports docked, the middle seats when the second
+// bank's ropes go within 300 ms of the first bank's (250 ms when the right bank goes
+// first), and misses 50 ms later. Swipes are covered by the block after this one.
+{
+  const {game} = gameAt(2);
+  const trial=(first,second,ms)=>{
+    game('startLevel(2);cut(0);cut(1);cut(3);cut(4);for(let i=0;i<600&&!(rafts[0].phase==="docked"&&rafts[1].phase==="docked");i++)advance(1/60)');
+    game(`${first.map(i=>`cut(${i})`).join(';')};for(let i=0;i<${Math.round(ms*.12)};i++)advance(1/120);${second.map(i=>`cut(${i})`).join(';')}`);
+    game('for(let i=0;i<900&&!outcome;i++)advance(1/60)');
+    return game('outcome');
+  };
+  assert.equal(trial([6,7],[8,9],300),'won');
+  assert.equal(trial([6,7],[8,9],350),'lost');
+  assert.equal(trial([8,9],[6,7],250),'won');
+  assert.equal(trial([8,9],[6,7],300),'lost');
+}
+// Mill middle release by swipe: once both supports have docked, one continuous stroke
+// across all four middle ropes frees the section as one cut would, whichever bank it
+// crosses first, at a comfortable (0.8 s) or quick (0.3 s) pace. The section stays steady
+// only while that stroke goes on (at most swipeHoldTime): a missed rope stays tied and the
+// section swings on it once the finger lifts, and an early release still loses.
+{
+  const {own,game} = gameAt(2);
+  const events=own.elements.get('canvas').events;
+  const ready=()=>game('startLevel(2);cut(0);cut(1);cut(3);cut(4);for(let i=0;i<600&&!(rafts[0].phase==="docked"&&rafts[1].phase==="docked");i++)advance(1/60)');
+  // A finger stroke from x0 to x1 near height y (with a slight thumb arc), one move per frame.
+  const stroke=(x0,x1,y,seconds,lift=true)=>{
+    const count=Math.round(seconds*60);
+    events.pointerdown({clientX:x0,clientY:y,pointerId:7,button:0});
+    for(let k=1;k<=count;k++){
+      game('advance(1/60)');
+      events.pointermove({clientX:x0+(x1-x0)*k/count,clientY:y+8*Math.sin(Math.PI*k/count),pointerId:7});
+    }
+    if(lift)events.pointerup({clientX:x1,clientY:y,pointerId:7});
+  };
+  const middleCuts=()=>game('ropes.slice(6).map(rope=>rope.cut?1:0).join("")');
+  const moved=()=>game('Math.hypot(rafts[2].x-level.rafts[2].x,rafts[2].y-level.rafts[2].y)');
+  const play=()=>game('for(let i=0;i<600&&!outcome;i++)advance(1/60)');
+  for(const seconds of [.8,.3])for(const [x0,x1] of [[20,460],[460,20]])for(const y of [104,112]){
+    ready();stroke(x0,x1,y,seconds);
+    assert.equal(middleCuts(),'1111',`${seconds}s stroke from x=${x0} at y=${y}`);
+    // The banks really are cut apart in time (beyond the Cut-control window above).
+    const span=game('Math.max(...ropes.slice(6).map(rope=>rope.cutAt))-Math.min(...ropes.slice(6).map(rope=>rope.cutAt))');
+    assert.ok(span>(seconds>.5?.35:.1),'first-to-last cut '+span);
+    play();
+    assert.equal(game('outcome'),'won',`${seconds}s stroke from x=${x0} at y=${y}`);
+  }
+  // A partial stroke that stops mid-river: the right-bank ropes are cut, the left-bank ones
+  // stay tied. The section holds while the finger is down and swings once it lifts.
+  ready();stroke(460,240,104,.4,false);
+  assert.equal(middleCuts(),'0011');
+  game('for(let i=0;i<12;i++)advance(1/60)');
+  assert.equal(moved(),0,'steady while the stroke goes on');
+  events.pointerup({clientX:240,clientY:104,pointerId:7});
+  game('for(let i=0;i<60;i++)advance(1/60)');
+  assert.ok(moved()>30,'swings on the ropes left tied once the finger lifts');
+  assert.equal(game('attachedLines(rafts[2]).map(rope=>rope.name).join()'),'Upper raft rope 1,Upper raft rope 2');
+  play();
+  assert.equal(game('outcome'),'','still hanging on its left-bank ropes');
+  // Keeping the finger down does not keep the section steady for long.
+  ready();stroke(460,240,104,.3,false);
+  game('for(let i=0;i<30;i++)advance(1/60)');
+  assert.equal(moved(),0);
+  game(`for(let i=0;i<${Math.ceil(60*1.2)};i++)advance(1/60)`);
+  assert.ok(moved()>30,'swings once swipeHoldTime has passed');
+  events.pointerup({clientX:240,clientY:104,pointerId:7});
+  // Released before its supports dock, the section still reaches its gap too early.
+  for(const [x0,x1] of [[20,460],[460,20]]){
+    game('startLevel(2)');stroke(x0,x1,108,.3);
+    assert.equal(middleCuts(),'1111');
+    play();
+    assert.equal(game('outcome'),'lost');
+    assert.equal(game('message.textContent'),'The middle section reached the middle gap before the left raft and the right raft had docked, so it could not seat.');
+  }
+  // The Cut controls keep the old timing: the section swings as soon as one bank's ropes go.
+  ready();
+  game('buttons[8].events.click({detail:0});buttons[9].events.click({detail:0});for(let i=0;i<12;i++)advance(1/60)');
+  assert.ok(moved()>3);
+  // Only the Mill middle section has this; the other boards' rafts swing during a stroke.
+  assert.equal(game('levels.flatMap((board,i)=>board.rafts.filter(raft=>raft.steadyInSwipe).map(()=>board.name)).join()'),'Mill');
+  game('startLevel(1)');
+  events.pointerdown({clientX:80,clientY:100,pointerId:8,button:0});
+  for(let y=110;y<=320;y+=10){game('advance(1/60)');events.pointermove({clientX:80,clientY:y,pointerId:8});}
+  assert.equal(game('ropes.slice(0,3).every(rope=>rope.cut)'),true);
+  game('for(let i=0;i<12;i++)advance(1/60)');
+  assert.ok(game('Math.hypot(rafts[0].x-level.rafts[0].x,rafts[0].y-level.rafts[0].y)')>3,'the Bakery raft swings while the finger is still down');
+  events.pointerup({clientX:80,clientY:320,pointerId:8});
+}
+// Mill by keyboard: once both supports dock, tick any of the middle section's attached
+// ropes and cut them on the same step. Unticked ropes stay tied; the selection clears on
+// restart, board change, or when a ticked rope is cut another way.
+{
+  const {own,game,until} = gameAt(2);
+  const group=()=>game('groupCut');
+  const tick=(...indices)=>{for(const i of indices){const check=group().checks.find(check=>check.index===i);check.input.checked=true;check.input.events.change();}};
+  const press=()=>group().button.events.click({detail:0});
+  const state=()=>game('groupCut.checks.map(check=>(check.input.checked?"x":"-")+(check.input.disabled?"d":"e")).join(" ")');
+  const dockSupports=()=>{for(const i of [0,1,3,4])game(`buttons[${i}].events.click({detail:0})`);until('rafts[0].phase==="docked"&&rafts[1].phase==="docked"',900);};
+  assert.equal(game('groupCut.checks.map(check=>check.index).join()'),'6,7,8,9');
+  // Not before both supports have docked.
+  assert.equal(state(),'-d -d -d -d');
+  assert.equal(game('groupCut.button.disabled'),true);
+  assert.equal(game('groupCut.note.textContent'),'Available once the left raft and the right raft have docked.');
+  dockSupports();
+  assert.equal(state(),'-e -e -e -e');
+  assert.equal(game('groupCut.note.textContent'),'0 of 4 attached ropes selected.');
+  assert.equal(game('groupCut.button.disabled'),true);
+  // All four, cut on the same step: the section seats and keyboard focus lands on Continue.
+  tick(6,7,8,9);
+  assert.equal(game('ropes.slice(6).every(rope=>rope.selected)'),true,'selected ropes are marked on the board');
+  assert.equal(game('groupCut.note.textContent'),'4 of 4 attached ropes selected.');
+  assert.equal(game('groupCut.button.disabled'),false);
+  press();
+  assert.equal(game('new Set(ropes.slice(6).map(rope=>rope.cut&&rope.cutAt)).size===1&&ropes[6].cut'),true,'all four parted at the same moment');
+  assert.equal(game('ropes.some(rope=>rope.selected)'),false);
+  until('outcome',900);
+  assert.equal(game('outcome'),'won');
+  until('!next.hidden',900);
+  assert.equal(game('keyboardCut'),true);
+  // A partial selection: only the ticked ropes are cut; the others stay attached.
+  game('startLevel(2)');dockSupports();
+  tick(6,9);press();
+  assert.equal(game('ropes.slice(6).map(rope=>rope.cut?1:0).join("")'),'1001');
+  assert.equal(state(),'-d -e -e -d');
+  assert.equal(game('groupCut.note.textContent'),'0 of 2 attached ropes selected.');
+  game('for(let i=0;i<240;i++)advance(1/60)');
+  assert.equal(game('outcome'),'');
+  assert.equal(game('attachedLines(rafts[2]).map(rope=>rope.name).join()'),'Upper raft rope 2,Upper raft rope 3');
+  // A ticked rope cut another way (its own Cut button, or a swipe) leaves the selection.
+  game('startLevel(2)');dockSupports();
+  tick(6,7,9);
+  game('buttons[6].events.click({detail:0})');
+  assert.equal(state(),'-d xe -e xe');
+  assert.equal(game('groupCut.note.textContent'),'2 of 3 attached ropes selected.');
+  const events=own.elements.get('canvas').events;
+  events.pointerdown({clientX:460,clientY:104,pointerId:11,button:0});
+  for(let k=1;k<=12;k++){game('advance(1/60)');events.pointermove({clientX:460-220*k/12,clientY:104,pointerId:11});}
+  events.pointerup({clientX:240,clientY:104,pointerId:11});
+  assert.equal(game('ropes.slice(6).map(rope=>rope.cut?1:0).join("")'),'1011');
+  assert.equal(state(),'-d xe -d -d');
+  assert.equal(game('ropes.filter(rope=>rope.selected).map(rope=>rope.name).join()'),'Upper raft rope 2');
+  // Restart and a board change both clear the selection.
+  game('startLevel(2)');dockSupports();
+  tick(7,8);
+  own.elements.get('#reset').events.click();
+  assert.equal(game('ropes.some(rope=>rope.selected)'),false);
+  assert.equal(state(),'-d -d -d -d');
+  dockSupports();tick(8);
+  game('startLevel(1)');
+  assert.equal(game('groupCut'),null);
+  game('startLevel(2)');
+  assert.equal(game('ropes.some(rope=>rope.selected)')+' '+state(),'false -d -d -d -d');
+  // Released early by the group, the section still reaches its gap before its supports.
+  game('startLevel(2)');
+  game('cut(0);cut(1);cut(3);cut(4);for(let i=0;i<30;i++)advance(1/60)');
+  assert.equal(state(),'-d -d -d -d','not while the supports are still drifting in');
+  // Only the Mill has the group.
+  for(const stage of [0,1,3,4]){game(`startLevel(${stage})`);assert.equal(game('groupCut'),null);}
+}
+// Workshop polish: every effect starts from its gameplay event, and only on the Workshop.
+{
+  const {own,game,until} = gameAt(0);
+  const events=own.elements.get('canvas').events;
+  assert.equal(game('level.name'),'Workshop');
+  // A swipe across the left raft's upper ropes snaps each one where the finger crossed it,
+  // and the lower rope takes the load at once.
+  events.pointerdown({clientX:66,clientY:228,pointerId:9,button:0});
+  events.pointermove({clientX:66,clientY:320,pointerId:9});
+  events.pointerup({clientX:66,clientY:320,pointerId:9});
+  assert.equal(game('effects.filter(effect=>effect.kind==="snap").length'),2);
+  assert.ok(game('effects.every(effect=>Math.abs(effect.x-66)<.01)'),'snaps sit where the swipe crossed the ropes');
+  assert.ok(game('ropes[0].cutPoint&&ropes[1].cutPoint&&!ropes[2].cut'));
+  game('advance(1/60)');
+  assert.ok(game('ropes[2].working&&ropes[2].loadAt<.05'),'the lower rope twangs as it starts to pull');
+  // Contact: the seams light the frame the raft touches the crossing, not before.
+  until('rafts[0].phase!=="held"||effects.some(effect=>effect.kind==="seam")');
+  assert.equal(game('rafts[0].phase'),'seating');
+  assert.equal(game('effects.filter(effect=>effect.kind==="seam"&&effect.at===elapsed).length'),2);
+  // Seated: the settle starts the frame it docks.
+  until('rafts[0].phase==="docked"');
+  assert.equal(game('rafts[0].settledAt===elapsed'),true);
+  game('cut(3);cut(4);cut(5);cut(6)');
+  until('outcome');
+  assert.equal(game('outcome'),'won');
+  // Each lantern lights as the carpenter reaches it, all before the workshop door glows;
+  // then the lit bridge holds for payoffHold before the panel.
+  assert.equal(game('lanternLitAt.length'),0);
+  let lit=0;
+  while(game('restored<1')){
+    game('advance(1/60)');
+    const count=game('lanternLitAt.filter(time=>time!=null).length');
+    assert.ok(count>=lit);lit=count;
+    assert.ok(game('lanternLitAt.every((time,i)=>time==null||lanternWalker()>=bridgeLanterns[i]+3)'));
+  }
+  assert.equal(lit,5,'every lantern lit before the door opens');
+  assert.equal(own.elements.get('#next').hidden,true,'the lit bridge holds before the panel');
+  const held=until('!next.hidden');
+  assert.ok(Math.abs(held/60-game('level.payoffHold'))<.05,'held '+held/60+' s');
+  // Other boards keep their old cut and dock feedback.
+  game('startLevel(1);cut(0);for(let i=0;i<30;i++)advance(1/60)');
+  assert.equal(game('effects.length+String(ropes[0].cutPoint)'),'0undefined');
+  assert.equal(game('levels.filter(board=>board.polished).map(board=>board.name).join()'),'Workshop');
+}
+// Workshop art set: only the Workshop uses it, its images come from art/workshop, and
+// the bank fit keeps the painted door and window on the board. Until the images load
+// (never, in this harness) the canal art is drawn and nothing throws.
+{
+  const {game} = gameAt(0);
+  assert.equal(game('levels.filter(board=>board.dusk).map(board=>board.name).join()'),'Workshop');
+  assert.equal(game('Boolean(tutorialLevel.dusk)'),false);
+  assert.equal(game('Object.values(workshopArt).map(image=>image.src).join()'),
+    ['water','banks','raft','doorway','amber-glints'].map(name=>'./art/workshop/workshop-'+name+'.webp').join());
+  assert.equal(game('workshopReady()'),null);
+  game('draw();cut(0);cut(1);for(let i=0;i<240;i++)advance(1/60);draw()');
+  // Shifts between the listed rows are straight-line blends, and hold past the ends.
+  assert.equal(game('alongRows([[0,2],[100,12]],50)'),7);
+  assert.equal(game('alongRows([[0,2],[100,12]],700)'),12);
+  // The door and window land fully on the board, right of the quay the fit eases.
+  for(const shape of ['workshopDoor','workshopWindow']){
+    const [left,right]=game(`(()=>{const s=${shape},x=onHouse(s.x,s.y);return [x,x+s.w];})()`);
+    assert.ok(left>=game('workshopFit.house.at')&&right<=480,shape+' '+left+'..'+right);
+  }
+  // The near-bank lantern stays on the left bank, clear of the left pier's gap.
+  assert.ok(game('bankLantern.x<pierEdge()&&bankLantern.y<bridgeY'));
+}
+// Workshop reflections: the bank lantern's glints run from its height to below the pier, with
+// bright clusters and faint flecks between; each bridge lamp's are brightest at the deck and
+// fade over their own distance, cycle the atlas variants (mirroring repeats), and follow the
+// lamp's own light; under reduced motion they are still and fully lit with the win.
+{
+  // Values cross from the game's own context, so compare plain copies.
+  const board=gameAt(0).game;
+  const plain=value=>JSON.parse(JSON.stringify(value)),g=expr=>plain(board(expr));
+  const bank=g('workshopGlints.bank'),bridge=g('workshopGlints.bridge');
+  const lantern=g('bankLantern'),deckBottom=g('bridgeY')+28;
+  for(const piece of bank){
+    assert.ok(piece.width>=34&&piece.width<=42&&piece.strength>=.72&&piece.strength<=.84,JSON.stringify(piece));
+    assert.ok(piece.x-piece.width/2>lantern.x,'bank glints sit on the water beside the lantern');
+  }
+  assert.ok(Math.abs(bank[0].waterY-lantern.y)<=12,'bank glints start around lantern height');
+  assert.ok(bank.at(-1).waterY+bank.at(-1).length>deckBottom+40,'bank glints continue below the pier');
+  // Clusters: local peaks well above the flecks around them.
+  const weights=bank.flatMap(piece=>piece.profile);
+  const peaks=weights.filter((w,i)=>w>=1.4&&w>=(weights[i-1]??0)&&w>=(weights[i+1]??0));
+  assert.ok(peaks.length>=3&&Math.min(...weights)<=.3,'a few bright clusters with flecks between');
+  assert.equal(bridge.length,g('bridgeLanterns.length'));
+  assert.deepEqual(bridge.map(b=>b.variant),[0,2,1,0,2]);
+  assert.deepEqual(bridge.map(b=>Boolean(b.flip)),[false,false,false,true,true]);
+  for(const b of bridge){
+    assert.ok(b.width>=24&&b.width<=34&&b.length>=50&&b.length<=75&&b.strength>=.54&&b.strength<=.69,JSON.stringify(b));
+    assert.ok(b.profile.every((w,i)=>i===0||w<=b.profile[i-1]),'brightest at the deck');
+  }
+  assert.equal(new Set(bridge.map(b=>b.length)).size,bridge.length,'bridge glints vary in length');
+  assert.equal(new Set(bridge.map(b=>b.fade)).size,bridge.length,'each bridge reflection fades differently');
+  const bridgeY=g('workshopGlints.bridgeY');
+  assert.ok(bridgeY>=deckBottom-6&&bridgeY<=deckBottom+1,'bridge glints start at the docked deck edge');
+  const watch=(game,reduced)=>{
+    game(`workshopLayers={};workshopArt.glints={complete:true,naturalWidth:1536};
+      globalThis.__glints=[];drawWorkshopLanternGlints=(c,a,o)=>__glints.push(o);`);
+    return ()=>plain(game('(()=>{__glints=[];drawWorkshopGlints();return __glints.map(o=>[o.x,+o.strength.toFixed(3),o.reducedMotion]);})()'));
+  };
+  for(const reduced of [false,true]){
+    const {game,until}=gameAt(0,reduced),seen=watch(game,reduced);
+    assert.deepEqual(seen(),bank.map(piece=>[piece.x,piece.strength,reduced]),'only the bank lamp before the win');
+    game('cut(0);cut(1)');until('rafts[0].phase==="docked"');
+    game('cut(3);cut(4);cut(5);cut(6)');until('outcome');
+    assert.equal(game('outcome'),'won');
+    const first=seen();
+    assert.equal(first.length,bank.length+bridge.length);
+    if(reduced)assert.deepEqual(first.slice(bank.length).map(([,v])=>v),bridge.map(b=>b.strength));
+    else{
+      assert.ok(first.slice(bank.length).some(([,v])=>v<.001),'bridge glints wait for their lamps');
+      until('crossed>=1');
+      assert.deepEqual(seen().slice(bank.length).map(([,v])=>v),bridge.map(b=>b.strength),'all lit after the crossing');
+    }
+  }
+}
+// Reduced motion on the Workshop: no lantern flares, and the panel comes with the win.
+{
+  const {own,game,until} = gameAt(0,true);
+  game('cut(0);cut(1)');until('rafts[0].phase==="docked"');
+  game('cut(3);cut(4);cut(5);cut(6)');until('outcome');
+  assert.equal(game('outcome'),'won');
+  assert.equal(own.elements.get('#next').hidden,false);
+  assert.equal(game('lanternLitAt.length+crossed+restored'),2);
+}
+// Gate-board lines describe timing and causes; none prescribe a cut order.
+{
+  const {game,watch} = gameAt(4);
+  const lines=new Set();
+  for(const plan of ['cut(0);cut(2)','cut(1);cut(2)','cut(0);cut(1);cut(2);cut(3);cut(4);cut(5)']){
+    game('startLevel(4)');
+    const w=watch();game(plan);w.step(240);game('cut(0);cut(1);cut(2)');w.step(700);
+    w.seen.forEach(line=>lines.add(line));
+  }
+  for(const line of lines)assert.doesNotMatch(line,spoiler,line);
+}
+
+console.log('Passed the opening, Workshop, Bakery, Mill, Sluice and Locks (feedback, failure and retry, payoffs, Continue), the chapter screen across reloads and replays, reduced-motion completions, all five puzzles, timed releases, legacy resume at Sluice and Locks, and the swipe demo.');
