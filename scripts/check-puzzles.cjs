@@ -1134,7 +1134,7 @@ for(const [stage,title,nextText] of [[3,'The sluice is working','Continue to Loc
   assert.equal(game('levels.filter(board=>board.dusk).map(board=>board.name).join()'),'Workshop');
   assert.equal(game('Boolean(tutorialLevel.dusk)'),false);
   assert.equal(game('Object.values(workshopArt).map(image=>image.src).join()'),
-    ['water','banks','raft','doorway','amber-glints'].map(name=>'./art/workshop/workshop-'+name+'.webp').join());
+    ['water','banks','raft','doorway','reference-glints'].map(name=>'./art/workshop/workshop-'+name+'.webp').join());
   assert.equal(game('workshopReady()'),null);
   game('draw();cut(0);cut(1);for(let i=0;i<240;i++)advance(1/60);draw()');
   // Shifts between the listed rows are straight-line blends, and hold past the ends.
@@ -1148,55 +1148,51 @@ for(const [stage,title,nextText] of [[3,'The sluice is working','Continue to Loc
   // The near-bank lantern stays on the left bank, clear of the left pier's gap.
   assert.ok(game('bankLantern.x<pierEdge()&&bankLantern.y<bridgeY'));
 }
-// Workshop reflections: the bank lantern's glints run from its height to below the pier, with
-// bright clusters and faint flecks between; each bridge lamp's are brightest at the deck and
-// fade over their own distance, cycle the atlas variants (mirroring repeats), and follow the
-// lamp's own light; under reduced motion they are still and fully lit with the win.
+// Workshop reflections: whole sprites cut from the approved reference, at the sizes and
+// places they were cut for. The bank lantern's run from just above it to the pier and again
+// below the pier; each bridge lamp's start below the deck and follow the lamp's own light;
+// under reduced motion they are still and fully lit with the win.
 {
   // Values cross from the game's own context, so compare plain copies.
   const board=gameAt(0).game;
   const plain=value=>JSON.parse(JSON.stringify(value)),g=expr=>plain(board(expr));
+  const layout=JSON.parse(readFileSync(resolve(__dirname,'..','glints-layout.json'),'utf8'));
+  assert.deepEqual(g('workshopGlintSprites'),layout,'sprite rectangles match glints-layout.json');
   const bank=g('workshopGlints.bank'),bridge=g('workshopGlints.bridge');
   const lantern=g('bankLantern'),deckBottom=g('bridgeY')+28;
+  assert.deepEqual(bank.map(piece=>piece.sprite),['bankUpper','bankLower']);
   for(const piece of bank){
-    assert.ok(piece.width>=34&&piece.width<=42&&piece.strength>=.72&&piece.strength<=.84,JSON.stringify(piece));
-    assert.ok(piece.x-piece.width/2>lantern.x,'bank glints sit on the water beside the lantern');
+    assert.ok(piece.width>=50&&piece.width<=56&&piece.height>=85&&piece.height<=97&&piece.alpha===.9,JSON.stringify(piece));
+    assert.ok(piece.x>lantern.x,'bank reflection sits on the water beside the lantern');
   }
-  assert.ok(Math.abs(bank[0].waterY-lantern.y)<=12,'bank glints start around lantern height');
-  assert.ok(bank.at(-1).waterY+bank.at(-1).length>deckBottom+40,'bank glints continue below the pier');
-  // Clusters: local peaks well above the flecks around them.
-  const weights=bank.flatMap(piece=>piece.profile);
-  const peaks=weights.filter((w,i)=>w>=1.4&&w>=(weights[i-1]??0)&&w>=(weights[i+1]??0));
-  assert.ok(peaks.length>=3&&Math.min(...weights)<=.3,'a few bright clusters with flecks between');
+  assert.ok(Math.abs(bank[0].y-(lantern.y-20))<=6,'starts about 20 px above the lantern');
+  assert.ok(bank[0].y+bank[0].height>=g('bridgeY')-12,'reaches the pier');
+  assert.ok(Math.abs(bank[1].y-500)<=4,'continues from the first open water below the pier');
+  assert.deepEqual(bridge.map(b=>b.sprite),['bridge0','bridge1','bridge2','bridge1','bridge3']);
+  assert.deepEqual(bridge.map(b=>Boolean(b.flip)),[false,false,false,true,false]);
   assert.equal(bridge.length,g('bridgeLanterns.length'));
-  assert.deepEqual(bridge.map(b=>b.variant),[0,2,1,0,2]);
-  assert.deepEqual(bridge.map(b=>Boolean(b.flip)),[false,false,false,true,true]);
-  for(const b of bridge){
-    assert.ok(b.width>=24&&b.width<=34&&b.length>=50&&b.length<=75&&b.strength>=.54&&b.strength<=.69,JSON.stringify(b));
-    assert.ok(b.profile.every((w,i)=>i===0||w<=b.profile[i-1]),'brightest at the deck');
-  }
-  assert.equal(new Set(bridge.map(b=>b.length)).size,bridge.length,'bridge glints vary in length');
-  assert.equal(new Set(bridge.map(b=>b.fade)).size,bridge.length,'each bridge reflection fades differently');
-  const bridgeY=g('workshopGlints.bridgeY');
-  assert.ok(bridgeY>=deckBottom-6&&bridgeY<=deckBottom+1,'bridge glints start at the docked deck edge');
-  const watch=(game,reduced)=>{
-    game(`workshopLayers={};workshopArt.glints={complete:true,naturalWidth:1536};
-      globalThis.__glints=[];drawWorkshopLanternGlints=(c,a,o)=>__glints.push(o);`);
-    return ()=>plain(game('(()=>{__glints=[];drawWorkshopGlints();return __glints.map(o=>[o.x,+o.strength.toFixed(3),o.reducedMotion]);})()'));
+  for(const b of bridge)assert.ok(b.width>=46&&b.width<=55&&b.height>=82&&b.height<=98&&b.alpha>=.8&&b.alpha<=.93,JSON.stringify(b));
+  assert.equal(new Set(bridge.map(b=>b.alpha)).size,bridge.length,'bridge reflections vary in strength');
+  assert.ok(Math.abs(g('workshopGlints.bridgeTop')-deckBottom)<=3,'bridge reflections start below the deck');
+  const watch=game=>{
+    game(`workshopLayers={};workshopArt.glints={complete:true,naturalWidth:576};
+      globalThis.__glints=[];drawGlintSprite=o=>__glints.push(o);`);
+    return ()=>plain(game('(()=>{__glints=[];drawWorkshopGlints();return __glints.map(o=>[o.sprite,o.x,+o.alpha.toFixed(3)]);})()'));
   };
   for(const reduced of [false,true]){
-    const {game,until}=gameAt(0,reduced),seen=watch(game,reduced);
-    assert.deepEqual(seen(),bank.map(piece=>[piece.x,piece.strength,reduced]),'only the bank lamp before the win');
+    const {game,until}=gameAt(0,reduced),seen=watch(game);
+    assert.deepEqual(seen(),bank.map(piece=>[piece.sprite,piece.x,piece.alpha]),'only the bank lamp before the win');
     game('cut(0);cut(1)');until('rafts[0].phase==="docked"');
     game('cut(3);cut(4);cut(5);cut(6)');until('outcome');
     assert.equal(game('outcome'),'won');
-    const first=seen();
+    const first=seen(),lamps=g('bridgeLanterns');
     assert.equal(first.length,bank.length+bridge.length);
-    if(reduced)assert.deepEqual(first.slice(bank.length).map(([,v])=>v),bridge.map(b=>b.strength));
+    assert.deepEqual(first.slice(bank.length).map(([,x])=>x),lamps,'each reflection under its lamp');
+    if(reduced)assert.deepEqual(first.slice(bank.length).map(([,,a])=>a),bridge.map(b=>b.alpha));
     else{
-      assert.ok(first.slice(bank.length).some(([,v])=>v<.001),'bridge glints wait for their lamps');
+      assert.ok(first.slice(bank.length).some(([,,a])=>a<.001),'bridge reflections wait for their lamps');
       until('crossed>=1');
-      assert.deepEqual(seen().slice(bank.length).map(([,v])=>v),bridge.map(b=>b.strength),'all lit after the crossing');
+      assert.deepEqual(seen().slice(bank.length).map(([,,a])=>a),bridge.map(b=>b.alpha),'all lit after the crossing');
     }
   }
 }

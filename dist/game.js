@@ -1365,7 +1365,7 @@ const imageReady=image=>image.complete&&image.naturalWidth>0;
 // open door. The opening and the other boards keep the canal art above. Water and banks
 // are prepared once, after loading; if they are not ready yet the canal art is drawn.
 const workshopArt={};
-for(const [name,file] of [['water','water'],['banks','banks'],['raft','raft'],['doorway','doorway'],['glints','amber-glints']]){
+for(const [name,file] of [['water','water'],['banks','banks'],['raft','raft'],['doorway','doorway'],['glints','reference-glints']]){
   const image=document.createElement('img');
   image.src='./art/workshop/workshop-'+file+'.webp';
   workshopArt[name]=image;
@@ -1460,129 +1460,53 @@ function waterlineShade(banks){
   paint.drawImage(banks,-away,0,width,height);
   return out;
 }
-// Lantern light on the Workshop's water: broken amber glints from workshop-amber-glints.webp
-// (three transparent variants), drawn with the supplied helper below. They lie on the water,
-// after the shore shadow and under the banks, piers and rafts, which hide what they cover.
-// Each column has a brightness profile, one weight per band (above 1 stacks a second pass):
-// - the bank lantern's, just inside the water (the shore there is at x≈55-58), runs from
-//   lantern height to below the pier in two pieces, with the strongest gold in a few clusters
-//   and smaller flecks trailing downstream between them;
-// - each bridge lantern's starts just under the docked deck (the sprite's sparse top rows are
-//   hidden by it), brightest there, and fades over its own distance (fade, length).
-// Sizes, strengths and variants vary from lamp to lamp; repeated variants are mirrored. Until
-// the atlas loads, lanternReflection draws the older streaks instead.
-// Under the bridge each column is brightest at the deck and fades over its own distance.
-const fadeProfile=(fade,bands=10)=>Array.from({length:bands},(_,band)=>
-  Math.max(.16,1.7*Math.exp(-band/(bands-1)/fade)));
+// Lantern light on the Workshop's water: six reflection extracts cut from the approved
+// reference (workshop-reference-glints.webp, 576x176; rectangles as in glints-layout.json).
+// Each is drawn whole with its own sharp alpha, screen-blended on the water after the shore
+// shadow and under the banks, piers, rafts and gap markers, which hide what they cover. No
+// preparation pass, thickening or extra draws. Boxes are in board units and include each
+// sprite's transparent padding. Until the atlas loads, lanternReflection draws older streaks.
+const workshopGlintSprites={
+  bankUpper:[3,4,89,165],bankLower:[99,4,88,157],
+  bridge0:[195,4,89,160],bridge1:[291,4,89,160],bridge2:[387,4,89,160],bridge3:[483,4,78,160],
+};
 const workshopGlints={
-  // Two pieces: from lantern height down behind the pier, then a fresh cluster below it.
+  // The bank lamp, just inside the water: from about 20 px above the lantern down to the
+  // pier, then again from the first open water below it.
   bank:[
-    {x:74,waterY:386,width:40,length:112,strength:.84,variant:1,
-      profile:[.8,1.6,1.7,1.3,.5,.42,1.55,1.45,.5,.4,.36,.32,.3,.28,.26,.24]},
-    {x:77,waterY:493,width:36,length:70,strength:.76,variant:2,flip:true,
-      profile:[1.5,1.6,1.1,.55,.42,.36,.3,.26,.22,.18]},
+    {sprite:'bankUpper',x:74,y:376,width:54,height:90,alpha:.9},
+    {sprite:'bankLower',x:74,y:500,width:52,height:90,alpha:.9},
   ],
-  bridgeY:499,
+  // The bridge lamps, left to right, from the first water below the docked deck (its edge is
+  // at bridgeY+28; the sprites' top padding tucks under it).
+  bridgeTop:501,
   bridge:[
-    {width:30,length:66,strength:.64,variant:0,fade:.34},
-    {width:26,length:57,strength:.58,variant:2,fade:.55},
-    {width:33,length:74,strength:.68,variant:1,fade:.26},
-    {width:27,length:52,strength:.6,variant:0,flip:true,fade:.45},
-    {width:25,length:62,strength:.55,variant:2,flip:true,fade:.38},
-  ].map(glint=>({...glint,profile:fadeProfile(glint.fade)})),
+    {sprite:'bridge0',width:50,height:90,alpha:.88},
+    {sprite:'bridge1',width:52,height:94,alpha:.82},
+    {sprite:'bridge2',width:55,height:86,alpha:.93},
+    {sprite:'bridge1',width:48,height:84,alpha:.85,flip:true},
+    {sprite:'bridge3',width:46,height:96,alpha:.8},
+  ],
 };
-// Each sprite column shrinks about tenfold onto the 480x600 board, which thins its streaks to
-// under a pixel, so they average away to a faint smear. A copy is prepared once instead, with a
-// vertical max filter: every fleck grows by glintSpreadAll source rows, and only the bright
-// cores (alpha >= glintCore) by glintSpread, so the clusters hold their gold while dark water
-// stays open between the flecks. Opacity is raised by glintGain and the colour warmed toward
-// amber (glintWarm, RGB factors); it is drawn with high-quality smoothing. Tuned at 390 px
-// phone size against the approved reference. The copy keeps the atlas's size, so the helper's
-// sprite rectangles still apply, and carries complete/naturalWidth so the helper accepts it.
-const glintGain=2.6,glintSpread=3,glintSpreadAll=1,glintCore=190,glintWarm=[1,.84,.55];
-function brightenGlints(image){
-  try{
-    const out=document.createElement('canvas');out.width=image.naturalWidth;out.height=image.naturalHeight;
-    const paint=out.getContext('2d',{willReadFrequently:true});
-    paint.drawImage(image,0,0);
-    const w=out.width,h=out.height,pixels=paint.getImageData(0,0,w,h),from=pixels.data.slice(),p=pixels.data;
-    for(const [left,top,spanX,spanY] of workshopReflectionSprites)     // only the sprites are drawn
-    for(let y=top;y<top+spanY;y++)for(let x=left;x<left+spanX;x++){
-      let best=(y*w+x)*4;
-      for(let d=-glintSpread;d<=glintSpread;d++){
-        const yy=y+d;if(yy<0||yy>=h)continue;
-        const at=(yy*w+x)*4;if((Math.abs(d)<=glintSpreadAll||from[at+3]>=glintCore)&&from[at+3]>from[best+3])best=at;
-      }
-      const o=(y*w+x)*4;
-      p[o]=from[best]*glintWarm[0];p[o+1]=from[best+1]*glintWarm[1];p[o+2]=from[best+2]*glintWarm[2];p[o+3]=Math.min(255,from[best+3]*glintGain);
-    }
-    paint.putImageData(pixels,0,0);
-    return Object.assign(out,{complete:true,naturalWidth:out.width});
-  }catch{return image;}                     // pixels unreadable (e.g. opened from disk)
-}
-const glintsReady=()=>{
-  if(!workshopLayers||!imageReady(workshopArt.glints))return false;
-  workshopLayers.glints??=brightenGlints(workshopArt.glints);
-  return true;
-};
-// Supplied with the reflection fix (workshop-glints.js). Added: an optional profile, one
-// brightness weight per band (the band count follows it); without one it is unchanged.
-const workshopReflectionSprites = [
-  [145, 132, 250, 753],
-  [648, 132, 250, 753],
-  [1144, 132, 250, 753],
-];
-
-// x is the light's reflection center. waterY is the first visible water pixel
-// below its bank or bridge. This pass belongs beneath all opaque scenery.
-function drawWorkshopLanternGlints(ctx, atlas, {
-  x, waterY, width, length, strength, variant, elapsed, reducedMotion, flip = false,
-  profile = null,
-}) {
-  if (strength <= 0 || !atlas.complete || atlas.naturalWidth === 0) return;
-
-  const [sourceX, sourceY, sourceWidth, sourceHeight] = workshopReflectionSprites[variant];
-  const move = reducedMotion ? 0 : elapsed;
-  const bands = profile ? profile.length : 10;
-  const bandHeight = length / bands;
-  const sourceBand = sourceHeight / bands;
-
-  ctx.save();
-  ctx.globalCompositeOperation = 'screen';
-  ctx.translate(x, waterY);
-  if (flip) ctx.scale(-1, 1);
-
-  for (let band = 0; band < bands; band++) {
-    const depth = band / (bands - 1);
-    const phase = variant * 1.8 + depth * 8;
-    const sway = reducedMotion ? 0 : Math.sin(move * 2.4 + phase) * (0.25 + depth * 0.95);
-    const pulse = reducedMotion ? 1 : 0.91 + Math.sin(move * 3.2 + phase) * 0.09;
-    const taper = profile ? profile[band] : 1 - 0.58 * depth;
-    // A band brighter than full opacity is drawn again with the rest (profile weights > 1).
-    for (let alpha = strength * taper * pulse, pass = 0; alpha > 0 && pass < (profile ? 3 : 1); alpha -= 1, pass++) {
-      ctx.globalAlpha = Math.min(1, alpha);
-      ctx.drawImage(
-        atlas, sourceX, sourceY + band * sourceBand, sourceWidth, sourceBand,
-        -width / 2 + sway, band * bandHeight, width, bandHeight
-      );
-    }
-  }
+const glintsReady=()=>Boolean(workshopLayers)&&imageReady(workshopArt.glints);
+function drawGlintSprite({sprite,x,y,width,height,alpha,flip=false}){
+  if(alpha<=0)return;
+  const [sx,sy,sw,sh]=workshopGlintSprites[sprite];
+  ctx.save();ctx.globalCompositeOperation='screen';ctx.globalAlpha=Math.min(1,alpha);
+  ctx.translate(x,y);if(flip)ctx.scale(-1,1);
+  ctx.drawImage(workshopArt.glints,sx,sy,sw,sh,-width/2,0,width,height);
   ctx.restore();
 }
 function drawWorkshopGlints(){
   if(!glintsReady())return;
-  const atlas=workshopLayers.glints,motion={elapsed,reducedMotion};
-  ctx.save();ctx.imageSmoothingQuality='high';
-  for(const piece of workshopGlints.bank)drawWorkshopLanternGlints(ctx,atlas,{...piece,...motion});
-  if(outcome!=='won'||level.payoff!=='workshop'){ctx.restore();return;}
-  // Each lamp's glints come up with its own light (lanternLevel: 1 at once under reduced motion).
+  for(const piece of workshopGlints.bank)drawGlintSprite(piece);
+  if(outcome!=='won'||level.payoff!=='workshop')return;
+  // Each lamp's reflection comes up with its own light (lanternLevel: 1 at once under reduced motion).
   const walker=lanternWalker();
   bridgeLanterns.forEach((x,i)=>{
     const glint=workshopGlints.bridge[i];
-    drawWorkshopLanternGlints(ctx,atlas,{...glint,x,waterY:workshopGlints.bridgeY,
-      strength:glint.strength*lanternLevel(i,walker),...motion});
+    drawGlintSprite({...glint,x,y:workshopGlints.bridgeTop,alpha:glint.alpha*lanternLevel(i,walker)});
   });
-  ctx.restore();
 }
 // A parallelogram with upright sides (a painted door or window seen at an angle).
 function skewedPath(shape){
