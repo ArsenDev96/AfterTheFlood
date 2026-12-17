@@ -47,7 +47,9 @@ const inverseInertia=1/2600;
 // Longest a swipe can keep a steadyInSwipe raft from swinging (seconds from its first cut).
 const swipeHoldTime=1.2;
 const hold=(name,x,y,offset)=>({name,x,y,offset});
-const guide=(name,x,y)=>({name,x,y,guide:true});
+// A guide may carry slack (extra length beyond the gap to its raft at the start) and its own
+// lever (where along the raft it is tied; by default the side away from its post).
+const guide=(name,x,y,more)=>({name,x,y,guide:true,...more});
 // How the status line refers to a rope when it is the only one left on its raft.
 const say=(line,words,group)=>({...line,say:words,group});
 // The mill wheel, shared by the landmark drawing and its contact water so both use
@@ -75,17 +77,34 @@ const levels=[
     markers:['#ffd27f','#9fe6d6'],
     hint:'Ropes you leave tied keep pulling, so the order you cut them changes where a raft swings. The right raft can only seat once the left one has docked.',
     water:['#153440','#286a70','#113c49'], lamp:'#ffbd68',
+    // The water's edge of workshop-banks.webp every 10 rows down to the bridge (measured from
+    // the art's alpha, as measureShore does): rafts stop against these walls (keepOffQuay), so
+    // neither one rides up onto a quay, even while it swings on a rope tied there.
+    quay:{step:10,bottom:452,margin:1,widest:79.5,narrowest:376.5,
+      left:[79.5,76.5,75.5,77,74,74.5,76.5,78,79,78.5,73,69,68,68,67.5,66.5,67.5,68.5,67.5,66.5,67,65,65.5,64,
+        63.5,63,63,61.5,62,61.5,59.5,58,57,56.5,56.5,56.5,55.5,55.5,56,57,57.5,56.5,56.5,55.5,55,54.5,54],
+      right:[389,387.5,390.5,390,394,392.5,393,394.5,393.5,392.5,391,391,391,391,390,390,390.5,389.5,389.5,389,389,
+        388,388,387,385,383.5,383.5,382,382,379.5,378,378,378,378,376.5,378,382,385,387.5,390,394,396.5,399,403,406,407,408.5]},
+    // Every post stands at ground level: the left upper ropes on the cobbled walk, the rest on
+    // the quay coping at the water's edge (the left guide above the lantern, the right guide
+    // between the hanging sign and the barrel), clear of the carpenter's way up the right quay.
+    // The right quay bulges into the river beside the door, so a loose right raft cannot reach
+    // gap 2 without riding over it: the right raft starts further left and its bottom rope is a
+    // guide that swings it in, as the left raft's lower rope does. Both guides carry slack, so
+    // they draw tight partway down rather than at the start.
     rafts:[
       { x:156,y:299,rotation:-.24,target:156,halfWidth:87,lines:[
         say(hold('Left rope 1',39,201,[-66,-17]),'an upper rope','its upper ropes'),
         say(hold('Left rope 2',41,263,[-62,12]),'an upper rope','its upper ropes'),
-        say(guide('Lower left rope',69,387),'its lower rope')
+        say(guide('Lower left rope',46,345,{slack:53}),'its lower rope')
       ] },
-      { x:290,y:192,rotation:.26,target:326,halfWidth:87,needs:[0],lines:[
-        say(hold('Right rope 1',433,102,[17,-22]),'its top rope'),
-        say(hold('Right rope 2',431,154,[41,-16]),'its second rope'),
-        say(hold('Right rope 3',434,209,[55,4]),'its third rope'),
-        say(hold('Right rope 4',430,264,[65,20]),'its bottom rope')
+      // The right guide is tied just left of the raft's centre (lever), so once docked it runs
+      // up to its post between the bridge lanterns rather than through the nearest one.
+      { x:256,y:192,rotation:.26,target:326,halfWidth:87,needs:[0],lines:[
+        say(hold('Right rope 1',396,104,[17,-22]),'its top rope'),
+        say(hold('Right rope 2',396,156,[41,-16]),'its second rope'),
+        say(hold('Right rope 3',396,210,[55,4]),'its third rope'),
+        say(guide('Right rope 4',389,288,{slack:24,lever:-12}),'its bottom rope')
       ] }
     ]
   },
@@ -93,29 +112,36 @@ const levels=[
     current:{kind:'bakery',y:142},
     name:'Bakery', title:'Open the village bakery',
     victory:'Both rafts docked! The baker is crossing to open the bakery.',
-    payoff:'bakery', walkTo:426, darkHouse:true,
-    // Built with the Workshop's physical rendering (crafted), its own morning light, and the
-    // carpenter walking to the bakery door at the Workshop's corrected scale.
-    crafted:true, polished:true, entrance:true, payoffHold:1.2, tone:'dawn', houseClip:412,
-    route:[[62,484],[438,484],[450,470],[458,462]], quayPace:38, doorSpot:[458,452], walker:'baker', walkerScale:.88,
+    payoff:'bakery', walkTo:426,
+    // Built with the Workshop's physical rendering (crafted) and its dusk light on the Bakery's
+    // own banks (bakery-banks.webp, see "Bakery" in the rendering section). The baker crosses,
+    // turns up the cobbled lane between the quay's coping stones and the table, and steps in at the door.
+    crafted:true, polished:true, entrance:true, payoffHold:1.2,
+    route:[[34,484],[417,484],[418,447],[417,412],[419,388],[426,367],[434,350],[437,341]], quayPace:70, doorSpot:[437,343], walker:'baker', walkerScale:.92,
     payoffTitle:'The bakery is open', payoffText:'Warm bread is on the counter again. The watermill is next.',
     intro:'A rope you leave tied keeps steering its raft. Cut a raft’s last rope and it is committed to its path.',
     hint:'Use short swipes when ropes sit close together. A line lower down can change the way a raft turns.',
     water:['#26374c','#426c7a','#29394e'], lamp:'#ffbc93',
     feedback:{rafts:['left raft','right raft'],gaps:['the left gap','the right gap']},
     markers:['#ffd27f','#9fe6d6'],
+    // Fitted to the river the bank art leaves open (about x 66-362 mid-board, 59-376 at the
+    // bridge): shorter rafts, landings that reach out from both quays (pier), every post on the
+    // quay coping, and starts and guide arcs that keep both rafts on the water. The right raft
+    // starts lower, so it goes first; the left one swings down after it. channel is where the
+    // quay walls stop a raft that swings toward its bank on the ropes left tied.
+    pier:114, channel:[74,364],
     rafts:[
-      { x:156,y:290,rotation:-.30,target:156,halfWidth:87,lines:[
-        say(hold('Left rope 1',36,115,[-55,-19]),'its top rope','its upper ropes'),
-        say(hold('Left rope 2',43,188,[-61,-6]),'its second rope','its upper ropes'),
-        say(hold('Left rope 3',48,243,[-69,11]),'its third rope','its upper ropes'),
-        say(guide('Lower left rope',68,382.5),'its bottom rope')
+      { x:146,y:212,rotation:-.2,target:177,halfWidth:63,lines:[
+        say(hold('Left rope 1',64,113,[-50,-20]),'its top rope','its upper ropes'),
+        say(hold('Left rope 2',63,163,[-58,-6]),'its second rope','its upper ropes'),
+        say(hold('Left rope 3',58,262,[-58,12]),'its third rope','its upper ropes'),
+        say(guide('Lower left rope',57,352),'its bottom rope')
       ] },
-      { x:326,y:245,rotation:.55,target:326,halfWidth:87,lines:[
-        say(hold('Right rope 1',436,118,[17,-21]),'its top rope','its upper ropes'),
-        say(hold('Right rope 2',432,173,[38,-18]),'its second rope','its upper ropes'),
-        say(guide('Right rope 3',413,360),'its third rope','its lower ropes'),
-        say(hold('Right rope 4',430,411,[53,13]),'its bottom rope','its lower ropes')
+      { x:292,y:262,rotation:.25,target:303,halfWidth:63,lines:[
+        say(hold('Right rope 1',379,207,[50,-20]),'its top rope','its upper ropes'),
+        say(hold('Right rope 2',379,238,[58,-4]),'its second rope','its upper ropes'),
+        say(guide('Right rope 3',384,368),'its third rope','its lower ropes'),
+        say(hold('Right rope 4',390,425,[60,14]),'its bottom rope','its lower ropes')
       ] }
     ]
   },
@@ -309,9 +335,10 @@ function startLevel(i){
     }
     return raft;
   });
+  // A rope is as long as the gap from its post to its raft, plus any slack its line sets.
   for(const rope of ropes){
     const end=endpoint(rope);
-    rope.length=Math.hypot(end.x-rope.x,end.y-rope.y);
+    rope.length=Math.hypot(end.x-rope.x,end.y-rope.y)+(rope.slack??0);
   }
   buttons=ropes.map((rope,index)=>{
     const button=document.createElement('button');
@@ -356,7 +383,7 @@ const ease=t=>t*t*(3-2*t);
 function endpoint(rope){
   const raft=rafts[rope.raft];
   if(rope.guide){
-    const lever=rope.x<raft.target?tetherLever:-tetherLever;
+    const lever=rope.lever??(rope.x<raft.target?tetherLever:-tetherLever);
     return {x:raft.x+lever*Math.cos(raft.rotation),y:raft.y+lever*Math.sin(raft.rotation)};
   }
   const [x,y]=rope.offset, cosine=Math.cos(raft.rotation), sine=Math.sin(raft.rotation);
@@ -679,6 +706,27 @@ function dock(raft){
     if(!level.polished)playTone(174,.18,'triangle');
   }
 }
+// A board's quay walls as measured from its bank art: the water's edge on each side every
+// quay.step rows from the top, down to quay.bottom (below it the bridge and its piers take over).
+function quayEdge(edge,y){
+  const q=level.quay,i=Math.max(0,Math.min(edge.length-1.001,y/q.step)),k=Math.floor(i);
+  return mix(edge[k],edge[k+1],i-k);
+}
+// Slides a raft sideways off whichever bank its painted outline (planks plus a pixel) overlaps,
+// sampled along all four sides, so it stops against the wall instead of riding up the quay.
+function keepOffQuay(raft,halfSpan){
+  const q=level.quay;
+  if(raft.x-halfSpan-2>q.widest&&raft.x+halfSpan+2<q.narrowest)return;
+  const cosine=Math.cos(raft.rotation),sine=Math.sin(raft.rotation),long=raft.halfWidth+1,short=28;
+  let push=0,pull=0;
+  for(let u=-1;u<=1.001;u+=.125)for(const v of [-1,1])for(const [x,y] of [[u*long,v*short],[v*long,u*short]]){
+    const px=raft.x+x*cosine-y*sine,py=raft.y+x*sine+y*cosine;
+    if(py>q.bottom)continue;
+    push=Math.max(push,px-quayEdge(q.right,py)+q.margin);
+    pull=Math.max(pull,quayEdge(q.left,py)+q.margin-px);
+  }
+  raft.x+=pull-push;
+}
 // Distance constraints can pull on a raft, but a slack line cannot push it.
 function tighten(rope,raft){
   if(rope.cut)return;
@@ -788,11 +836,16 @@ function advanceCurrent(dt){
     raft.spin+=(yaw*1.25-raft.rotation*3.6-raft.spin*3.7)*dt;
     raft.rotation+=raft.spin*dt;
     let touchedGate=false;
+    // The quay walls a loose or swinging raft stops against: the shared channel unless a board
+    // sets its own (the Bakery's banks leave a narrower river). A board with a quay profile
+    // also keeps the whole raft off its curved banks (keepOffQuay).
+    const [wallLeft,wallRight]=level.channel??[57,431];
     for(let pass=0;pass<10;pass++){
       for(const rope of raft.restraints)tighten(rope,raft);
       if(raft.tether)tighten(raft.tether,raft);
       const halfSpan=Math.abs(Math.cos(raft.rotation))*raft.halfWidth+Math.abs(Math.sin(raft.rotation))*26;
-      raft.x=Math.max(57+halfSpan,Math.min(431-halfSpan,raft.x));
+      raft.x=Math.max(wallLeft+halfSpan,Math.min(wallRight-halfSpan,raft.x));
+      if(level.quay)keepOffQuay(raft,halfSpan);
       if(resolveGate(raft))touchedGate=true;
     }
     if(level.gate&&!attachedLines(raft).length)noteGateArrival(raft,index,touchedGate);
@@ -1391,6 +1444,10 @@ const imageReady=image=>image.complete&&image.naturalWidth>0;
 // whose near-bank lantern is already lit, a raft, and the lit workshop interior for the
 // open door. The opening and the other boards keep the canal art above. Water and banks
 // are prepared once, after loading; if they are not ready yet the canal art is drawn.
+// The Bakery's banks: one painted plate for the whole board (1122x1402, the board's own 4:5),
+// placed at (0,0) without any fit. Its river is transparent; the water is the Workshop's.
+const bakeryArt={banks:document.createElement('img')};
+bakeryArt.banks.src='./art/bakery/bakery-banks.webp';
 const workshopArt={};
 for(const [name,file] of [['water','water'],['banks','banks'],['raft','raft'],['doorway','doorway'],['glints','reference-glints'],['lanterns','bridge-lanterns']]){
   const image=document.createElement('img');
@@ -1592,7 +1649,8 @@ function skewedPath(shape){
 // `mode`. 'soft-light' keeps the stone and wood texture under it; 'lighter' only adds a trace.
 const lightScratch={};
 let bakeryLayers=null;
-const activeBanks=()=>workshopLayers?.banks??bakeryLayers?.banks;
+// The banks of the board in play (light on one board must never be cut to the other board's art).
+const activeBanks=()=>level?.dusk?workshopLayers?.banks:bakeryLayers?.banks;
 function lightOnBanks(key,cx,cy,r,paint,mode,alpha){
   const bank=activeBanks();if(!bank||alpha<=0)return;
   const k=bank.width/width,s=2,size=Math.ceil(r*2),px=size*s;
@@ -1609,8 +1667,8 @@ function lightOnBanks(key,cx,cy,r,paint,mode,alpha){
 // the glass is taken down from white to deep gold with one small bright flame inside, the
 // metal around it is shaded so it reads as a dark housing, the painted halo on the wall is
 // pulled back, and a soft, textured warmth is laid on the stones only.
-function drawBankLanternGlow(){
-  const {x,y}=bankLantern,fl=flicker(2,.7);
+function drawBankLanternGlow(lamp=bankLantern){
+  const {x,y}=lamp,fl=flicker(2,.7);
   const gx=x+.6,gy=y-1;                                   // the glass, measured on the art
   ctx.save();
   // 1 the painted halo, pulled back (wall and stone only; ring leaves the glass alone)
@@ -1897,7 +1955,7 @@ function drawMist(tone='cool'){
 }
 // Depth: the far river sits a little cooler and darker than the near water, a soft shadow
 // drifts across the surface, and the lanterns scatter a faint warm halo.
-function drawDepth(){
+function drawDepth(lamp=bankLantern){
   const t=reducedMotion?0:elapsed;
   ctx.save();
   const far=ctx.createLinearGradient(0,0,0,150);
@@ -1918,7 +1976,7 @@ function drawDepth(){
     g.addColorStop(0,'rgba(255,176,86,'+alpha+')');g.addColorStop(1,'rgba(255,176,86,0)');
     ctx.fillStyle=g;ctx.fillRect(x-radius,y-radius,radius*2,radius*2);
   };
-  halo(bankLantern.x+4,bankLantern.y,105,.09*(1+.06*flicker(2,.7)));
+  halo(lamp.x+4,lamp.y,105,.09*(1+.06*flicker(2,.7)));
   if(outcome==='won'){
     const walker=lanternWalker();
     workshopBridgeLanterns.forEach((x,i)=>{
@@ -1957,14 +2015,14 @@ function smokeSprite(i){
 // The plume leaves the chimney mouth, climbs only a few pixels (the board's top edge is close),
 // then the wind lays it over the river; each puff widens, thins and drifts on its own path.
 // Puffs fade out before they reach the top edge instead of being cut by it.
-function drawChimneySmoke(){
+function drawChimneySmoke(mouth=smokeMouth){
   if(awake<=0)return;
   const life=11,count=34,now=elapsed;
   if(reducedMotion){
     // A still, thin wisp.
     ctx.save();
     for(let i=0;i<7;i++){
-      const u=i/6,x=smokeMouth.x-u*34,y=smokeMouth.y-3-u*8,r=5+u*8;
+      const u=i/6,x=mouth.x-u*34,y=mouth.y-3-u*8,r=5+u*8;
       ctx.globalAlpha=.16*(1-u*.7);ctx.drawImage(smokeSprite(i%8),x-r,y-r,r*2,r*2);
     }
     ctx.restore();return;
@@ -1981,9 +2039,9 @@ function drawChimneySmoke(){
     const u=age/life,seed=cycle*31+i;
     const climb=(11+5*unit(seed+2))*(1-Math.exp(-age/2.6));
     const wind=(7+5*unit(seed+1))*gust;
-    const x=smokeMouth.x-wind*age*(.35+.65*Math.min(1,age/3))
+    const x=mouth.x-wind*age*(.35+.65*Math.min(1,age/3))
       +Math.sin(age*.8+unit(seed+3)*6.28)*(.8+3.2*u)+Math.sin(age*.37+unit(seed+11)*6.28)*2.2*u+(unit(seed+4)-.5)*2;
-    const y=smokeMouth.y-climb+u*u*9*unit(seed+9)+Math.sin(age*.6+unit(seed+5)*6.28)*.9*u;
+    const y=mouth.y-climb+u*u*9*unit(seed+9)+Math.sin(age*.6+unit(seed+5)*6.28)*.9*u;
     const r=3.5+12.5*Math.pow(u,.62)*(.75+.5*unit(seed+6));
     const top=Math.max(0,Math.min(1,(y-r*.3)/(r*.9)));    // eased out before the board's top edge
     const fade=Math.min(1,age/1.1)*Math.pow(1-u,1.5)*top;
@@ -2034,11 +2092,13 @@ function paintWater(){
 const canalFlow=.14;     // fraction of the downstream current -> ~20 px/s
 function drawWaterLayers(){
   const flowing=imageReady(canalArt),workshop=level.dusk&&workshopReady();
-  if(workshop){
+  const bakery=!level.dusk&&level.crafted&&bakeryReady();
+  if(workshop||bakery){
     // Same downstream scroll as the canal water, on the Workshop's seamless tile.
-    const th=workshop.water.height*width/workshop.water.width;
+    const plate=(workshop||bakery).water;
+    const th=plate.height*width/plate.width;
     const scroll=reducedMotion?0:(elapsed*level.current.y*canalFlow)%th;
-    for(let y=scroll-th;y<height;y+=th)ctx.drawImage(workshop.water,0,y,width,th);
+    for(let y=scroll-th;y<height;y+=th)ctx.drawImage(plate,0,y,width,th);
   }else if(flowing){
     const scale=width/canalArt.naturalWidth;        // span the full board width
     const th=canalArt.naturalHeight*scale;          // scaled height = vertical repeat distance
@@ -2058,15 +2118,16 @@ function drawWaterLayers(){
     drawIvy(workshop.ivy);
     drawBankLanternGlow();
     if(outcome==='won'){drawWorkshopWindow(awake);drawChimneySmoke();}
+  }else if(bakery){
+    // The Workshop's water pass, in the same order.
+    ctx.drawImage(bakery.shade,0,0,width,height);
+    drawBakeryGlints();
+    drawBridgeWater();drawRaftWater();
+    drawShoreWater(bakery.shore);
+    drawBakeryBanks();
   }else if(imageReady(canalLeftArt)&&imageReady(canalRightArt)){
-    if(level.crafted){                       // water first, so the banks' own edge masks it
-      const layers=bakeryReady();
-      drawBakeryGlints();drawBridgeWater();drawRaftWater();
-      if(layers)drawShoreWater(layers.shore);
-    }
     ctx.drawImage(canalLeftArt,0,0,width,height);
     ctx.drawImage(canalRightArt,0,0,width,height);
-    if(level.crafted)drawIvy(bakeryLayers?.ivy);
   }else if(!flowing&&!imageReady(riverArt)){        // nothing painted: the drawn stand-in
     for(const flip of [false,true]){
       ctx.save();if(flip){ctx.translate(width,0);ctx.scale(-1,1);}
@@ -2138,7 +2199,12 @@ function drawWorld(){
     if(workshopLayers){drawDepth();drawMist();}
     return;            // the Workshop's lights are its lanterns, window and door
   }
-  if(level.crafted){drawBakeryScene();return;}
+  if(level.crafted){
+    // The piers sit in the same dusk, then the Workshop's depth and mist.
+    ctx.fillStyle='#0b1c2652';ctx.fillRect(0,463,width,28);
+    if(bakeryLayers){drawDepth(bakeryStreetLamp);drawMist();}
+    return;
+  }
   drawWorkshopLight();
   const lampOn=outcome==='won'&&(!level.tutorial||restored>0);
   if(lampOn){
@@ -2416,11 +2482,6 @@ function pierSprite(edge){
 let pierFlipped=false;
 function drawPierDusk(edge){
   if(!imageReady(workshopArt.raft))return drawPierDeckPlain(edge);
-  if(level.houseClip&&pierFlipped){                  // the deck tucks in under a house standing on the bank
-    const limit=width-level.houseClip;
-    ctx.save();ctx.beginPath();ctx.rect(limit,0,width,height);ctx.rect(0,466,limit,height);ctx.clip();
-    drawPierBody(edge);ctx.restore();return;
-  }
   drawPierBody(edge);
 }
 function drawPierBody(edge){
@@ -2650,225 +2711,296 @@ function drawOpenDoor(alpha){
   circle(456,462,46,spill);ctx.restore();
 }
 // --- Bakery (level.crafted) -------------------------------------------------------------------
-// The Bakery's own light and restoration, on the same physical components as the Workshop:
-// a morning grade instead of dusk, the house's window, door and wall lantern restored with
-// light that comes from inside them, and the carpenter at the Workshop's scale walking in.
-const bakeryWindow={x:413,y:378,w:19,h:37,skew:.19,flat:true};
-const bakeryDoor={x:446.5,y:391,w:24.5,h:70,skew:.2,flat:true};
-const bakeryLamp={x:461,y:378};
-// Hydrangeas and ivy on the Bakery's banks, isolated by colour inside these areas (see buildIvy).
+// The Bakery is drawn with the Workshop's components, in the Workshop's order and at its dusk: water plate,
+// shore shadow, glints and ripples, then the Bakery's own painted banks (bakery-banks.webp, from
+// art/bakery/bakery-banks-v3.png, placed whole at (0,0), never stretched or remapped), then piers, depth,
+// mist, rafts and ropes on top, so every raft and both bridge landings stay fully in view.
+// Before the win the street lantern on the left bank is the only light; the bakery door is shut and
+// its window, wall lantern and chimney are dark, as painted. Features are measured on the art, in
+// board units.
+const bakeryStreetLamp={x:46.9,y:396};                 // as bankLantern: the glass is at x+.6, y-1
+const bakeryGlints=[                                   // the street lamp on the water (Workshop sprites)
+  {sprite:'bankUpper',x:81,y:375,width:54,height:90,alpha:.9},
+  {sprite:'bankLower',x:81,y:500,width:52,height:90,alpha:.9},
+];
+const bakeryWallLamp={x:398.8,y:235,glass:[391.6,226,14.4,17.5]};   // the lantern beside the door: centre, panes
+const bakerySmoke={x:464,y:21.5};                      // the chimney's flue
+// The arched door leaf. Its hinges are on the right (the ring pull is on the left) and its foot follows
+// the facade's slope along the step. The flour sack stands in front of its lower right corner.
+const bakeryDoor=[[422.3,331.5],[422.3,273],[423,267],[425,263],[428,260],[431.5,258],[435,257.5],[438.5,258.2],
+  [442.5,260.5],[446.5,264.5],[449.5,270],[451.5,277],[452.2,283],[452.2,350.5]];
+const bakeryHinge={x:452.2,skew:.6,swing:.32};         // swing: how far it opens, in half turns
+const bakeryThreshold={x:437,y:341};                   // the middle of the step, where the doorway's light falls
+// What stands in front of the door and beside the baker's lane, drawn again from the art over the opening
+// door and over him: the flour sack with the barrel, and the table.
+const bakeryFront=[
+  [[444,343],[452,338],[463,338],[470,342],[473,350],[476,357],[480,358],[480,409],[470,409],[460,402],[455,392],[446,393],[436,389],[434,382],[437,370],[440,358],[442,350]],
+  [[425,397],[435,390],[480,402],[480,448],[458,463],[450,463],[449,440],[436,434],[428,437],[427,410],[424,405]],
+];
+// The window's nine panes: the dark glass inside this quad, told from the painted frame by colour.
+const bakeryWindowQuad=[[429,173],[463,186],[463,239],[429,226]];
+// Vines and shrubs on the Bakery's banks, isolated by colour inside these areas (see buildIvy).
 const bakeryIvyAreas=[
-  {x0:0,y0:84,x1:46,y1:150,amp:.9},{x0:0,y0:438,x1:30,y1:482,amp:.8},{x0:0,y0:512,x1:40,y1:560,amp:.9},
-  {x0:428,y0:104,x1:480,y1:150,amp:1},{x0:430,y0:190,x1:472,y1:296,amp:1.1},{x0:436,y0:452,x1:480,y1:512,amp:1}
+  {x0:50,y0:0,x1:83,y1:108,amp:1.1},{x0:0,y0:265,x1:25,y1:450,amp:.9},{x0:32,y0:547,x1:60,y1:590,amp:1},
+  {x0:372,y0:0,x1:415,y1:55,amp:1.1},{x0:387,y0:155,x1:415,y1:280,amp:.9},{x0:464,y0:186,x1:480,y1:245,amp:1},
+  {x0:453,y0:245,x1:480,y1:325,amp:1},{x0:430,y0:480,x1:480,y1:565,amp:1.2}
 ];
 function bakeryReady(){
   if(bakeryLayers)return bakeryLayers;
-  if(!imageReady(canalLeftArt)||!imageReady(canalRightArt))return null;
-  const c=document.createElement('canvas');c.width=canalRightArt.naturalWidth;c.height=canalRightArt.naturalHeight;
-  const g=c.getContext('2d');g.drawImage(canalLeftArt,0,0);g.drawImage(canalRightArt,0,0);
-  return bakeryLayers={banks:c,shore:measureShore(c),ivy:buildIvy(c,bakeryIvyAreas)};
+  const banks=bakeryArt.banks,water=workshopArt.water;
+  if(!imageReady(banks)||!imageReady(water))return null;
+  const c=document.createElement('canvas');c.width=banks.naturalWidth;c.height=banks.naturalHeight;
+  c.getContext('2d').drawImage(banks,0,0);
+  const glass=bakeryGlass(c);                            // read from the painted colours, before the grade
+  duskGrade(c);
+  bakeryLayers={banks:c,water:seamlessWater(water),shade:waterlineShade(c),shore:overhang(measureShore(c),bakerySign),
+    ivy:buildIvy(c,bakeryIvyAreas),glass};
+  return bakeryLayers;
 }
-// The lamps' reflections come up with each lamp, as on the Workshop (same lantern positions).
+// The bakery's sign hangs out over the water on these rows: the wall below it is the shore there.
+const bakerySign={side:'right',y0:139,y1:198};
+function overhang(shore,{side,y0,y1}){
+  if(!shore)return shore;
+  const edge=shore[side];
+  for(let y=y0+1;y<y1;y++)edge[y]=mix(edge[y0],edge[y1],(y-y0)/(y1-y0));
+  shore.stones=shore.stones.filter(stone=>stone.side!==(side==='right'?1:0)||stone.y<y0||stone.y>y1);
+  return shore;
+}
+// The banks were painted in a warmer, brighter light than the Workshop's. This brings them to the same
+// dusk once, at load: shadows and mid-tones a little darker and cooler, the painted lamplight left as it is.
+function duskGrade(banks){
+  const g=banks.getContext('2d');
+  let image;
+  try{image=g.getImageData(0,0,banks.width,banks.height);}catch{return;}
+  const d=image.data;
+  for(let i=0;i<d.length;i+=4){
+    if(!d[i+3])continue;
+    const r=d[i],gr=d[i+1],b=d[i+2],lum=.3*r+.59*gr+.11*b,t=Math.max(0,Math.min(1,(lum-140)/85));
+    const w=.9*(1-t*t*(3-2*t));
+    d[i]=r-r*.18*w;d[i+1]=gr-gr*.1*w;d[i+2]=b-b*.02*w;
+  }
+  g.putImageData(image,0,0);
+}
+const tracePath=(c,points)=>{c.beginPath();points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();};
+// The window glass as a mask at the art's resolution: dark, grey-blue pixels inside the quad, so the
+// painted mullions, frame and sill stay exactly as painted when the room behind lights up.
+function bakeryGlass(banks){
+  const k=banks.width/width,xs=bakeryWindowQuad.map(p=>p[0]),ys=bakeryWindowQuad.map(p=>p[1]);
+  const x0=Math.floor(Math.min(...xs)*k),y0=Math.floor(Math.min(...ys)*k);
+  const w=Math.ceil(Math.max(...xs)*k)-x0,h=Math.ceil(Math.max(...ys)*k)-y0;
+  let source;
+  try{source=banks.getContext('2d').getImageData(x0,y0,w,h).data;}catch{return null;}
+  const out=document.createElement('canvas');out.width=w;out.height=h;
+  const g=out.getContext('2d'),image=g.createImageData(w,h),d=image.data;
+  const clamp=v=>Math.max(0,Math.min(1,v));
+  for(let i=0;i<w*h;i++){
+    const r=source[i*4],gr=source[i*4+1],b=source[i*4+2],lum=.3*r+.59*gr+.11*b;
+    d[i*4]=d[i*4+1]=d[i*4+2]=255;d[i*4+3]=255*clamp((78-lum)/22)*clamp((b-r*.78+8)/14);
+  }
+  g.putImageData(image,0,0);
+  g.globalCompositeOperation='destination-in';g.setTransform(k,0,0,k,-x0,-y0);
+  tracePath(g,bakeryWindowQuad);g.fill();
+  return {canvas:out,x:x0/k,y:y0/k,w:w/k,h:h/k};
+}
+// Water: the street lamp's broken trace just inside the river, then the bridge lamps' as they light.
 function drawBakeryGlints(){
-  if(outcome!=='won'||!imageReady(workshopArt.glints))return;
-  const walker=lanternWalker();
+  if(!imageReady(workshopArt.glints))return;
+  const won=outcome==='won'&&level.payoff==='bakery',walker=won?lanternWalker():0;
+  const firstBridgeLight=won?lanternLevel(workshopBridgeLanterns[0],walker):0;
+  for(const piece of bakeryGlints){
+    const strength=piece.sprite==='bankLower'?1-.7*firstBridgeLight:1;
+    drawGlintSprite({...piece,alpha:piece.alpha*strength*(1+.03*flicker(0,.8))});
+  }
+  if(!won)return;
   workshopBridgeLanterns.forEach((x,i)=>{
     const glint=workshopGlints.bridge[i];
     drawGlintSprite({...glint,x,y:workshopGlints.bridgeTop,alpha:glint.alpha*lanternLevel(x,walker)*(1+.06*flicker(i+1))});
   });
 }
-// Morning: a rose-gold wash over the cool water, warm shade at the corners, a soft haze that
-// drifts, and the house's window and lantern, dark until the bakery is restored.
-function drawBakeryScene(){
-  ctx.save();
-  ctx.fillStyle='#1a0f0f40';ctx.fillRect(0,463,width,28);                 // the piers sit in the same light
-  const wash=ctx.createLinearGradient(0,0,width*.6,height);
-  wash.addColorStop(0,'#f7b29c');wash.addColorStop(.55,'#e9b48f');wash.addColorStop(1,'#ffd7a0');
-  ctx.globalCompositeOperation='soft-light';ctx.globalAlpha=.9;ctx.fillStyle=wash;ctx.fillRect(0,0,width,height);
-  const sun=ctx.createRadialGradient(40,10,10,40,10,420);
-  sun.addColorStop(0,'#ffc9a0');sun.addColorStop(1,'#ffc9a000');
-  ctx.globalAlpha=.5;ctx.fillStyle=sun;ctx.fillRect(0,0,width,height);
-  ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;
-  const corner=ctx.createRadialGradient(width/2,height*.5,height*.34,width/2,height*.5,height*.78);
-  corner.addColorStop(0,'rgba(24,10,10,0)');corner.addColorStop(1,'rgba(24,10,10,.34)');
-  ctx.fillStyle=corner;ctx.fillRect(0,0,width,height);
-  ctx.restore();
-  drawMist('warm');
-  drawBakeryHouse();
+// The banks, then the Workshop's foliage sway and street-lamp treatment.
+function drawBakeryBanks(){
+  const layers=bakeryLayers;
+  ctx.drawImage(layers.banks,0,0,width,height);
+  drawIvy(layers.ivy);
+  drawBankLanternGlow(bakeryStreetLamp);
 }
-function drawBakeryHouse(){
-  const awakeNow=outcome==='won'?awake:0;
-  // Window: its painted glass is held dark until the baker is in, then it lights as a room.
-  const dark=1-Math.min(1,ease(awakeNow));
-  if(dark>0){
-    const w=bakeryWindow;
-    ctx.save();skewedPath(w);ctx.clip();
-    ctx.globalAlpha=.9*dark;ctx.fillStyle='#0f1a22';ctx.fillRect(w.x,w.y,w.w,w.h+10);
-    ctx.restore();
-    ctx.save();ctx.translate(w.x,w.y);ctx.transform(1,w.skew,0,1,0,0);
-    ctx.globalAlpha=.85*dark;ctx.fillStyle='#2b180d';
-    ctx.fillRect(w.w/2-.7,0,1.4,w.h);ctx.fillRect(0,w.h/3-.6,w.w,1.2);ctx.fillRect(0,w.h*2/3-.6,w.w,1.2);
-    ctx.restore();
-  }
-  // Wall lantern: painted lit and bloomed; here it is quieted to a lantern, and dark at first.
-  const lit=outcome==='won'?Math.min(1,restored*1.2):0;
-  drawWallLantern(bakeryLamp.x,bakeryLamp.y,lit);
+// The door follows the baker: it swings in over his last steps to it (the door sound plays there too).
+function bakeryDoorOpen(){
+  if(outcome!=='won')return 0;
+  if(reducedMotion)return 1;
+  const total=carpenterBridge+carpenterQuay,s=crossed*carpenterBridge+(crossed>=1?entered*carpenterQuay:0);
+  return ramp((s-(total-40))/24);
 }
-// A wall lantern, tamed: no white centre, a small flame inside, dark housing, and soft warmth on
-// the wall around it that keeps the stone's texture.
-function drawWallLantern(x,y,lit){
-  const fl=flicker(3,.8),gy=y+1;
-  ctx.save();
-  ctx.globalAlpha=.78-.3*lit;
-  const dim=ctx.createRadialGradient(x,gy,1,x,gy,22);
-  dim.addColorStop(0,'#150b05');dim.addColorStop(.45,'#150b05cc');dim.addColorStop(1,'#150b0500');
-  ctx.fillStyle=dim;ctx.beginPath();ctx.ellipse(x,gy,12,19,0,0,Math.PI*2);ctx.fill();
-  ctx.restore();
-  if(lit<=0)return;
-  ctx.save();ctx.globalAlpha=lit;
-  const glass=ctx.createRadialGradient(x,gy,0,x,gy,9);
-  glass.addColorStop(0,'#c8701e90');glass.addColorStop(1,'#a0481400');
-  ctx.fillStyle=glass;ctx.beginPath();ctx.ellipse(x,gy,6.5,10,0,0,Math.PI*2);ctx.fill();
-  ctx.globalCompositeOperation='lighter';
-  const flame=ctx.createRadialGradient(x,gy+1.5,0,x,gy+1.5,4.2*(1+.05*fl));
-  flame.addColorStop(0,'#ffcf7a99');flame.addColorStop(.5,'#ffa04a40');flame.addColorStop(1,'#ff903000');
-  ctx.fillStyle=flame;ctx.beginPath();ctx.ellipse(x,gy+1.5,4.2,6.2,0,0,Math.PI*2);ctx.fill();
-  ctx.restore();
-  const wash=(c,r)=>{const g=c.createRadialGradient(x,gy+3,2,x,gy+3,r);
-    g.addColorStop(0,'#ffbe6af0');g.addColorStop(.4,'#ffa44e80');g.addColorStop(1,'#ff903c00');
-    c.fillStyle=g;c.fillRect(x-r,gy-r,r*2,r*2+6);};
-  lightOnBanks('bk-lamp',x,gy+3,34,c=>wash(c,32),'soft-light',.9*lit*(1+.04*fl));
-}
-// The oven-lit room behind the door, painted once per frame in the door's own skewed space.
-function drawBakeryRoom(w,h){
-  const wall=ctx.createLinearGradient(0,0,0,h);
-  wall.addColorStop(0,'#1d0e07');wall.addColorStop(.55,'#4b2610');wall.addColorStop(1,'#6b3a18');
-  ctx.fillStyle=wall;ctx.fillRect(0,0,w,h);
-  const live=1+.05*flicker(7,.9);
-  const oven=ctx.createRadialGradient(w*.62,h*.66,1,w*.62,h*.66,h*.5*live);
-  oven.addColorStop(0,'#ffc977');oven.addColorStop(.28,'#e98b3a');oven.addColorStop(.7,'#8c4216aa');oven.addColorStop(1,'#8c421600');
-  ctx.fillStyle=oven;ctx.fillRect(0,0,w,h);
-  // the oven mouth, a counter and shelves of loaves
-  ctx.fillStyle='#24120a';ctx.beginPath();ctx.roundRect(w*.4,h*.52,w*.46,h*.26,[w*.23,w*.23,1,1]);ctx.fill();
-  const mouth=ctx.createRadialGradient(w*.63,h*.72,0,w*.63,h*.72,w*.3);
-  mouth.addColorStop(0,'#ffe3a0');mouth.addColorStop(.5,'#ffa347');mouth.addColorStop(1,'#d9601c00');
-  ctx.fillStyle=mouth;ctx.beginPath();ctx.roundRect(w*.44,h*.56,w*.38,h*.22,[w*.19,w*.19,1,1]);ctx.fill();
-  for(const y of [.22,.4]){
-    ctx.fillStyle='#2e170b';ctx.fillRect(w*.08,h*y,w*.84,1.3);
-    for(let i=0;i<4;i++){
-      ctx.fillStyle='#b97a3d';ctx.beginPath();ctx.ellipse(w*(.2+i*.2),h*y-1.5,w*.07,2,0,0,Math.PI*2);ctx.fill();
-      ctx.fillStyle='#e5b56e88';ctx.fillRect(w*(.17+i*.2),h*y-2.6,w*.05,.8);
-    }
-  }
-  ctx.fillStyle='#3a1d0c';ctx.fillRect(0,h*.86,w,h*.14);
-  ctx.fillStyle='#ffb35c44';for(let i=0;i<4;i++)ctx.fillRect(0,h*(.88+i*.03),w,.5);
-}
-// The door swings in on its left hinge; light comes from the room, not from the timber.
+// The leaf swings in on its right hinge and stops ajar. Behind it there is no painted room yet, only
+// the light of one: warm and low from deep inside, the reveal and the arch in shade.
 function drawBakeryDoor(open){
-  if(open<=0)return;
-  const d=bakeryDoor,swing=ease(open),fold=Math.cos(swing*Math.PI*.46),x0=d.x;
-  ctx.save();skewedPath(d);ctx.clip();
-  ctx.save();ctx.translate(x0,d.y);ctx.transform(1,d.skew,0,1,0,0);
+  const banks=bakeryLayers?.banks;
+  if(open<=0||!banks)return;
+  const {x:hx,skew:s,swing}=bakeryHinge,fold=Math.cos(ease(open)*Math.PI*swing),live=1+.05*flicker(7,.9);
+  ctx.save();tracePath(ctx,bakeryDoor);ctx.clip();
   ctx.globalAlpha=Math.min(1,open*4);
-  drawBakeryRoom(d.w,d.h);
-  const room=ctx.createRadialGradient(d.w*.6,d.h*.66,d.h*.06,d.w*.55,d.h*.6,d.h*.62);
-  room.addColorStop(0,'#1a0b0300');room.addColorStop(.55,'#1a0b0338');room.addColorStop(1,'#110703d8');
-  ctx.fillStyle=room;ctx.fillRect(0,0,d.w,d.h);
-  const jamb=ctx.createLinearGradient(0,0,d.w*.4,0);jamb.addColorStop(0,'#0c0603d0');jamb.addColorStop(1,'#0c060300');
-  ctx.fillStyle=jamb;ctx.fillRect(0,0,d.w*.4,d.h);
-  const lintel=ctx.createLinearGradient(0,0,0,d.h*.24);lintel.addColorStop(0,'#0c0603c0');lintel.addColorStop(1,'#0c060300');
-  ctx.fillStyle=lintel;ctx.fillRect(0,0,d.w,d.h*.24);
-  ctx.restore();
-  // the leaf, folding toward its hinge (only the leaf: clipped to the width it now covers)
+  ctx.fillStyle='#160a04';ctx.fillRect(415,255,40,100);
+  const room=ctx.createRadialGradient(431,324,2,433,317,46*live);
+  room.addColorStop(0,'#f6c47c');room.addColorStop(.22,'#dc8a3e');room.addColorStop(.55,'#7a3a16');room.addColorStop(1,'#1a0b0400');
+  ctx.fillStyle=room;ctx.fillRect(415,255,40,100);
+  const floor=ctx.createLinearGradient(0,322,0,351);                 // the floor catches it nearest the sill
+  floor.addColorStop(0,'#ffb46200');floor.addColorStop(1,'#ffb46255');
+  ctx.fillStyle=floor;ctx.fillRect(415,322,40,30);
+  const arch=ctx.createLinearGradient(0,257,0,289);                   // the arch and lintel in shade
+  arch.addColorStop(0,'#0c0603e6');arch.addColorStop(1,'#0c060300');
+  ctx.fillStyle=arch;ctx.fillRect(415,255,40,40);
+  const reveal=ctx.createLinearGradient(422.3,0,429,0);               // the thick wall's reveal
+  reveal.addColorStop(0,'#0c0603d0');reveal.addColorStop(1,'#0c060300');
+  ctx.fillStyle=reveal;ctx.fillRect(415,255,14,100);
+  ctx.globalAlpha=1;
+  // The painted leaf, folding toward its hinge and turning out of the street light as it goes.
   ctx.save();
-  ctx.beginPath();ctx.moveTo(x0,d.y);ctx.lineTo(x0+fold*d.w,d.y+fold*d.w*d.skew);
-  ctx.lineTo(x0+fold*d.w,d.y+fold*d.w*d.skew+d.h);ctx.lineTo(x0,d.y+d.h);ctx.closePath();ctx.clip();
-  ctx.transform(fold,d.skew*(fold-1),0,1,x0*(1-fold),-d.skew*(fold-1)*x0);
-  ctx.drawImage(canalRightArt,0,0,width,height);
-  ctx.restore();
-  ctx.save();ctx.translate(x0,d.y);ctx.transform(1,d.skew,0,1,0,0);
-  ctx.globalAlpha=.5*(1-fold);ctx.fillStyle='#000';ctx.fillRect(0,0,fold*d.w,d.h);
-  ctx.globalAlpha=1;line(fold*d.w,0,fold*d.w,d.h,'#2a170d',1.2);
+  ctx.transform(fold,-s*(1-fold),0,1,hx*(1-fold),s*(1-fold)*hx);
+  tracePath(ctx,bakeryDoor);ctx.clip();
+  ctx.drawImage(banks,0,0,width,height);
+  ctx.globalAlpha=.45*(1-fold);ctx.fillStyle='#000';ctx.fillRect(415,255,40,100);
+  ctx.globalAlpha=.9;line(422.3,273,422.3,331.5,'#21130a',1.4/Math.max(.3,fold));
   ctx.restore();
   ctx.restore();
 }
-// Light leaving the doorway across the doorstep and cobbles; stone only, texture kept.
-function drawBakeryDoorSpill(){
-  if(restored<=0)return;
-  const d=bakeryDoor,live=1+.04*flicker(5,.7),e=ease(restored),cx=d.x+d.w/2-2,cy=d.y+d.h+10;
-  const pool=(c,r)=>{c.save();c.translate(cx,cy);c.scale(1.25,1);
-    const g=c.createRadialGradient(0,-12,2,0,0,r);
+// Light leaving the doorway onto the step and the cobbles; stone only, texture kept (the Workshop's spill).
+function drawBakeryDoorSpill(open){
+  if(open<=0)return;
+  const {x,y}=bakeryThreshold,live=1+.04*flicker(5,.7),e=ease(open);
+  const pool=(c,r)=>{
+    c.save();c.translate(x-5,y+22);c.scale(1,1.3);
+    const g=c.createRadialGradient(0,-14,2,0,0,r);
     g.addColorStop(0,'#ffc880f0');g.addColorStop(.4,'#ffa84e80');g.addColorStop(1,'#ff903c00');
     c.fillStyle=g;c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.fill();c.restore();};
-  lightOnBanks('bk-door',cx,cy,56,c=>pool(c,40),'soft-light',e*live);
-  lightOnBanks('bk-door-add',cx,cy,56,c=>pool(c,36),'lighter',.2*e*live);
+  lightOnBanks('bk-door-soft',x-5,y+22,62,c=>pool(c,42),'soft-light',e*live);
+  lightOnBanks('bk-door-add',x-5,y+22,62,c=>pool(c,36),'lighter',.2*e*live);
+  if(awake<=0)return;                    // someone is inside: a longer, fainter wash toward the bridge
+  const wash=(c,r)=>{
+    c.save();c.translate(x-18,y+48);c.rotate(1.1);c.scale(1.9,.62);
+    const g=c.createRadialGradient(0,0,2,0,0,r);
+    g.addColorStop(0,'#ffc77890');g.addColorStop(.5,'#ffb05a30');g.addColorStop(1,'#ffb05a00');
+    c.fillStyle=g;c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.fill();c.restore();};
+  lightOnBanks('bk-door-wash',x-18,y+48,80,c=>wash(c,40),'soft-light',ease(awake)*.7*live);
 }
-// A trestle of loaves by the door, flour in the light and steam off the bread.
-function drawBakeryBread(){
-  if(restored<=0)return;
-  const e=ease(restored);
-  ctx.save();ctx.globalAlpha=e;
-  // A bread shelf bolted to the wall beside the door: bracketed plank, linen, loaves.
-  const tx=420,ty=436;
-  ctx.fillStyle='#1a0e0a55';ctx.beginPath();ctx.ellipse(tx+11,ty+9,15,3.2,0,0,Math.PI*2);ctx.fill();
-  rect(tx-1,ty+2,24,3.6,1.2,'#5a3a24');rect(tx-1,ty+2,24,1,.5,'#9a6c3e');
-  rect(tx+2,ty+5.4,2,5,.8,'#2d2b28');rect(tx+18,ty+5.4,2,5,.8,'#2d2b28');
-  ctx.fillStyle='#3a2314';ctx.fillRect(tx-.5,ty-9,23,11);ctx.fillStyle='#2a170d99';ctx.fillRect(tx-.5,ty-9,23,2.4);
-  [[3,0],[9,-1.2],[15,0],[21,-.5],[6,-4.6],[13,-4.9],[19,-4.4]].forEach(([dx,dy],i)=>{
-    const x=tx+dx,y=ty+dy;
-    const bun=ctx.createRadialGradient(x-1,y-1.4,.5,x,y,5.4);
-    bun.addColorStop(0,'#e8a850');bun.addColorStop(.55,'#b86a2c');bun.addColorStop(1,'#6a3416');
-    ctx.fillStyle=bun;ctx.beginPath();ctx.ellipse(x,y,4.4,2.9,i%2?.1:-.1,0,Math.PI*2);ctx.fill();
-    ctx.strokeStyle='#f1d18f88';ctx.lineWidth=.55;
-    for(const o of [-1.6,0,1.6]){ctx.beginPath();ctx.moveTo(x+o-.8,y-1.2);ctx.lineTo(x+o+.7,y+.9);ctx.stroke();}
-  });
+// The window: the room's light behind the painted glass, warmest near a lamp left of centre, panes
+// burning a little unevenly and a figure passing now and then (as the Workshop window), cut to the glass
+// mask so every painted bar stays in front. Light then lies softly on the wall and sill around it.
+function drawBakeryWindow(lit){
+  const glass=bakeryLayers?.glass;
+  if(!glass||lit<=0)return;
+  const a=Math.min(1,ease(lit)),S=2,pw=Math.ceil(glass.w*S),ph=Math.ceil(glass.h*S);
+  const cv=lightScratch['bk-glass']||(lightScratch['bk-glass']=document.createElement('canvas'));
+  if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;}
+  const c=cv.getContext('2d');
+  c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='source-over';c.globalAlpha=1;c.clearRect(0,0,pw,ph);
+  c.setTransform(S,0,0,S,-glass.x*S,-glass.y*S);
+  const [[ox,oy],[rx,ry],,[,by]]=bakeryWindowQuad,W=rx-ox,H=by-oy,skew=(ry-oy)/W;
+  c.translate(ox,oy);c.transform(1,skew,0,1,0,0);                       // the facade's own plane
+  const room=c.createRadialGradient(W*.38,H*.42,1,W*.5,H*.5,H*.72);
+  room.addColorStop(0,'#f1bd72');room.addColorStop(.3,'#cf8a42');room.addColorStop(.68,'#7a3f1c');room.addColorStop(1,'#2a1307');
+  c.fillStyle=room;c.fillRect(0,0,W,H);
+  const lamp=c.createRadialGradient(W*.38,H*.34,0,W*.38,H*.34,H*.22);
+  lamp.addColorStop(0,'#ffe1a080');lamp.addColorStop(1,'#ffe1a000');
+  c.fillStyle=lamp;c.fillRect(0,0,W,H*.7);
+  for(let r=0;r<3;r++)for(let col=0;col<3;col++){                       // nine panes, never in step
+    const i=r*3+col,live=reducedMotion?0:.035*Math.sin(elapsed*(.7+i*.23)+i*2.1);
+    c.globalAlpha=Math.max(0,.08+unit(i+31)*.16+live);c.fillStyle='#1c0d05';
+    c.fillRect(col*W/3,r*H/3,W/3,H/3);
+  }
+  if(!reducedMotion&&lit>=1){                                            // someone moves about inside
+    const period=7.5,since=elapsed-awakeSince(),cycle=Math.floor(since/period),t=(since/period-cycle)*period;
+    if(cycle>=0&&unit(cycle+3)>.35&&t<2.6){
+      const u=t/2.6,dir=unit(cycle+9)>.5?1:-1,px=W*(dir>0?mix(-.15,1.15,u):mix(1.15,-.15,u));
+      c.globalAlpha=.3*Math.sin(Math.PI*u)**.7;c.fillStyle='#24110a';
+      c.beginPath();c.ellipse(px,H*.5,3.4,4,0,0,Math.PI*2);c.fill();
+      c.beginPath();c.ellipse(px,H*.8,6.4,10,0,0,Math.PI*2);c.fill();
+    }
+  }
+  c.globalAlpha=.08;c.fillStyle='#cfe4e6';                               // old glass: a faint cool streak
+  c.beginPath();c.moveTo(W*.08,0);c.lineTo(W*.26,0);c.lineTo(W*.04,H*.5);c.lineTo(0,H*.5);c.closePath();c.fill();
+  c.setTransform(1,0,0,1,0,0);c.globalAlpha=1;c.globalCompositeOperation='destination-in';
+  c.drawImage(glass.canvas,0,0,pw,ph);
+  ctx.save();ctx.globalAlpha=a*.94;ctx.drawImage(cv,glass.x,glass.y,glass.w,glass.h);ctx.restore();
+  const cx=ox+W/2,cy=oy+H/2+skew*W/2,live=1+.03*flicker(9,.6);
+  const spill=(g,r)=>{const grad=g.createRadialGradient(cx,cy,3,cx,cy,r);
+    grad.addColorStop(0,'#ffbe6ac0');grad.addColorStop(.45,'#ffa44e70');grad.addColorStop(1,'#ff903c00');
+    g.fillStyle=grad;g.fillRect(cx-r,cy-r,r*2,r*2);};
+  lightOnBanks('bk-win-wall',cx,cy+8,46,g=>spill(g,44),'soft-light',a*live);
+  lightOnBanks('bk-win-add',cx,cy+8,28,g=>spill(g,26),'lighter',.08*a*live);
+}
+// The wall lantern beside the door, painted dark: once lit, deep gold glass around one small flame
+// (the Workshop's lamp treatment), its metal left dark, and soft warmth on the stone around it.
+function drawBakeryWallLantern(lit){
+  if(lit<=0)return;
+  const {x,y}=bakeryWallLamp,fl=flicker(3,.8);
+  ctx.save();ctx.globalAlpha=lit;
+  ctx.beginPath();ctx.rect(...bakeryWallLamp.glass);ctx.clip();          // the glass panes only
+  ctx.globalCompositeOperation='screen';
+  const glass=ctx.createRadialGradient(x-1,y+1.5,0,x-1,y,10);
+  glass.addColorStop(0,'#e48a32e0');glass.addColorStop(.55,'#b8601ea0');glass.addColorStop(1,'#8a40122a');
+  ctx.fillStyle=glass;ctx.fillRect(x-12,y-12,24,24);
+  ctx.globalCompositeOperation='lighter';
+  const flame=ctx.createRadialGradient(x-1,y+2,0,x-1,y+2,4.4*(1+.05*fl));
+  flame.addColorStop(0,'#ffd88ab0');flame.addColorStop(.5,'#ffa04a48');flame.addColorStop(1,'#ff903000');
+  ctx.fillStyle=flame;ctx.beginPath();ctx.ellipse(x-1,y+2,4.4,6.4,0,0,Math.PI*2);ctx.fill();
   ctx.restore();
-  if(reducedMotion)return;
-  const sprite=blob();
+  const wash=(c,r)=>{const g=c.createRadialGradient(x,y+3,2,x,y+3,r);
+    g.addColorStop(0,'#ffbe6af0');g.addColorStop(.4,'#ffa44e80');g.addColorStop(1,'#ff903c00');
+    c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2+6);};
+  lightOnBanks('bk-lamp',x,y+3,36,c=>wash(c,34),'soft-light',.9*lit*(1+.04*fl));
+  lightOnBanks('bk-lamp-add',x,y+3,22,c=>wash(c,20),'lighter',.08*lit*(1+.05*fl));
+}
+// The props in front (bakeryFront) drawn again from the art inside `region` only (the door opening, or the
+// baker's box while he is behind one of them), with the doorway's light and any rope post on them on top.
+function drawBakeryFront(region){
+  const banks=bakeryLayers?.banks;
+  if(outcome!=='won'||!banks)return;
   ctx.save();
-  for(let k=0;k<4;k++){                                  // steam, slow and soft
-    const phase=(elapsed*.22+k/4)%1,fade=Math.sin(Math.PI*phase)**1.5*e;
-    const x=tx+6+k*5+Math.sin(elapsed*.8+k*2+phase*5)*2.4,y=ty-6-phase*30;
-    ctx.globalAlpha=.2*fade;ctx.drawImage(sprite,x-4-phase*3,y-7,8+phase*6,14);
-  }
-  for(let k=0;k<14;k++){                                 // flour in the warm light
-    const seed=k*3.7,ph=(elapsed*(.05+unit(seed)*.04)+unit(seed+1))%1;
-    const x=438+unit(seed+2)*46+Math.sin(elapsed*.5+seed)*3,y=470-ph*70;
-    ctx.globalAlpha=.34*Math.sin(Math.PI*ph)*e*(.5+.5*unit(seed+3));
-    ctx.fillStyle='#fff0d0';ctx.beginPath();ctx.arc(x,y,.5+unit(seed+4)*.55,0,Math.PI*2);ctx.fill();
-  }
+  ctx.beginPath();for(const shape of bakeryFront)shape.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+  ctx.clip();region();ctx.clip();
+  ctx.drawImage(banks,0,0,width,height);
+  drawDepth(bakeryStreetLamp);                          // the same air over them
+  drawBakeryDoorSpill(bakeryDoorOpen());
+  for(const rope of ropes)if(bakeryFront.some(shape=>insideShape(shape,rope.x,rope.y)))drawRope(rope);
   ctx.restore();
 }
+const insideShape=(shape,x,y)=>{
+  let hit=false;
+  for(let i=0,j=shape.length-1;i<shape.length;j=i++){
+    const [xi,yi]=shape[i],[xj,yj]=shape[j];
+    if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)hit=!hit;
+  }
+  return hit;
+};
+// While the baker walks behind a prop (his feet above its foot), the prop is drawn again over his box.
+function drawBakerBehindProps(){
+  if(entered>=1||!imageReady(walkerArt()))return;
+  const s=crossed*carpenterBridge+(crossed>=1?entered*carpenterQuay:0),{x,y}=carpenterAt(s);
+  const k=carpenterScale*(1-.1*Math.max(0,Math.min(1,(484-y)/112))),[w,h]=carpenterCell,half=14*k;   // the figure, not its cell
+  const foot=Math.max(...bakeryFront.flatMap(shape=>shape.filter(([px])=>Math.abs(px-x)<half).map(p=>p[1])),-1);
+  if(y>=foot)return;
+  drawBakeryFront(()=>{ctx.beginPath();ctx.rect(x-w*k/2,y-88*k,w*k,h*k);});
+}
+// The restored bakery, in order: the bridge lanterns light as the baker passes, the door swings in as
+// he reaches it, then the wall lantern and the window light, warm light lies on the cobbles and smoke
+// rises from the chimney. Reduced motion shows it all finished and still.
 function drawBakeryCrafted(){
+  const open=bakeryDoorOpen();
   drawBridgeLanterns();
-  drawBakeryDoorSpill();
-  drawBakeryDoor(restored);
-  const awakeNow=awake;
-  drawLitWindow(bakeryWindow,awakeNow,'bk-win');
-  drawBakeryBread();
+  drawBakeryDoor(open);
+  drawBakeryDoorSpill(open);
+  if(open>0)drawBakeryFront(()=>tracePath(ctx,bakeryDoor));   // the sack stays in front of the opening
+  drawBakeryWallLantern(ramp(awake*1.6));
+  drawBakeryWindow(awake);
+  drawChimneySmoke(bakerySmoke);
 }
 
-// Bakery payoff: once the carpenter arrives the windows warm (drawWorkshopLight), the
-// door opens, a tray of loaves sits on the pier and steam curls up from the doorway.
+// Bakery payoff: once the baker arrives the door opens. The table and its bread are the
+// painted ones in the bank art; nothing is drawn over them.
 function drawBakeryPayoff(){
   if(level.payoff!=='bakery'||outcome!=='won')return;
   if(level.crafted)return drawBakeryCrafted();
   drawOpenDoor(restored);
-  if(restored<=0)return;
-  ctx.globalAlpha=restored;
-  rect(431,452,40,6,2,'#4a3328');rect(434,457,3,10,1,'#3b2a22');rect(465,457,3,10,1,'#3b2a22');
-  for(const [x,y] of [[438,448],[447,447],[456,448],[464,449],[443,443],[452,442],[460,443]]){
-    ctx.fillStyle='#c98a4b';ctx.beginPath();ctx.ellipse(x,y,5,3.6,0,0,Math.PI*2);ctx.fill();
-    line(x-2.4,y-1.4,x+1.6,y-2.2,'#f3cf90',1.1);
-  }
-  for(let k=0;k<3;k++){
-    const phase=reducedMotion?.35+k*.2:(elapsed*.35+k/3)%1;
-    const fade=Math.sin(Math.PI*phase)*restored,x=446+k*8,y=440-phase*46;
-    ctx.globalAlpha=.55*fade;ctx.strokeStyle='#f4efe2';ctx.lineWidth=2.2;ctx.lineCap='round';
-    ctx.beginPath();ctx.moveTo(x,y+12);
-    ctx.bezierCurveTo(x-6,y+6,x+6,y,x-1,y-8);ctx.stroke();
-  }
-  ctx.globalAlpha=1;
 }
 // Mill payoff: the wheel spins up (see advance) and throws spray off its channel side;
 // the mill house glows. Under reduced motion the spray is drawn still, mid-throw.
@@ -3318,12 +3450,6 @@ function drawStripMark(x,index,kind){
   }
 }
 function drawLandmark(){
-  if(stage===1){
-    for(const dx of [0,9,18]){
-      circle(430+dx,403,5,'#edb86e');
-      line(428+dx,402,432+dx,402,'#a26c50',1);
-    }
-  }
   if(level.wheel){
     ctx.save();ctx.translate(level.wheel.x,level.wheel.y);
     if(outcome==='won'&&!reducedMotion)ctx.rotate(wheelTurn);
@@ -3569,6 +3695,7 @@ function draw(){
   if(outcome==='won'){
     if(level.entrance&&imageReady(walkerArt()))drawCarpenter();
     else for(let i=(level.walkers??1)-1;i>=0;i--)drawVillager(i);
+    if(level.crafted&&!level.dusk&&level.entrance)drawBakerBehindProps();   // the table and sack stay in front of him
   }
   for(const p of particles){
     ctx.globalAlpha=p.life/.42;
