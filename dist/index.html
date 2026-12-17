@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#15262f">
+<meta name="theme-color" content="#0f1d23">
 <meta name="description" content="Cut ropes and guide rafts with the river current to reconnect a flooded village.">
 <title>After the Flood</title>
 <link rel="stylesheet" href="./game.css?v=phone-test">
@@ -12,31 +12,40 @@
 <link rel="preload" as="image" href="./art/twilight-river.webp">
 </head>
 <body>
-<main>
-<header>
-<h1>After the Flood</h1>
-<div class="view-controls">
-<button id="sound" aria-pressed="false">Sound off</button>
-<button id="fullscreen" type="button" hidden>Full screen</button>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+<defs>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+<symbol id="i-sound-on" viewBox="0 0 24 24"><path d="M4.5 9.5h3.2L12 6v12l-4.3-3.5H4.5z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6M18 7a7.2 7.2 0 0 1 0 10"/></symbol>
+<symbol id="i-sound-off" viewBox="0 0 24 24"><path d="M4.5 9.5h3.2L12 6v12l-4.3-3.5H4.5z"/><path d="m16 9.5 4 5M20 9.5l-4 5"/></symbol>
+<symbol id="i-restart" viewBox="0 0 24 24"><path d="M5.5 12a6.5 6.5 0 1 0 2-4.7"/><path d="M5.2 4.8v3.6h3.6"/></symbol>
+<symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M9.8 9.6a2.3 2.3 0 0 1 4.4.9c0 1.6-2.2 1.9-2.2 3.3"/><path d="M12 16.6v.1"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m6.5 6.5 11 11M17.5 6.5l-11 11"/></symbol>
+</defs>
+</svg>
+<main id="app">
+<header class="hud">
+<button id="open-levels" class="icon" type="button" aria-label="Choose a location" aria-haspopup="dialog" aria-controls="levels-sheet"><svg><use href="#i-back"/></svg></button>
+<div class="place">
+<span id="chapter-label">CHAPTER I</span>
+<span id="location">The Workshop</span>
 </div>
+<button id="sound" class="icon" type="button" aria-pressed="false" aria-label="Sound off" title="Sound"><svg class="on"><use href="#i-sound-on"/></svg><svg class="off"><use href="#i-sound-off"/></svg></button>
+<button id="open-settings" class="icon" type="button" aria-label="Settings" aria-haspopup="dialog" aria-controls="settings-sheet"><svg><use href="#i-settings"/></svg></button>
 </header>
-<section class="install-controls" aria-label="Install After the Flood">
-<button id="install-game" type="button" aria-expanded="false" aria-controls="install-help" hidden>Install game</button>
-<p id="install-help" hidden></p>
-</section>
-<nav id="levels" aria-label="Village locations"></nav>
-<div class="objective"><h2 id="objective">Reconnect the workshop</h2><span id="progress">0 / 2 rafts</span></div>
+<div class="status-row">
+<p id="progress" aria-live="polite">Bridge restored: 0/2</p>
 <p id="gate-indicator" hidden></p>
-<div class="board-stage"><div class="board"><canvas width="480" height="600" aria-label="Rope cutting playfield. Swipe across ropes to cut them, or use the Cut controls below."></canvas>
+</div>
+<h2 id="objective" class="sr-only">Reconnect the workshop</h2>
+<div class="board-stage"><div class="board"><canvas width="480" height="600" aria-label="Rope cutting playfield. Swipe across ropes to cut them, or use the cut controls in Help."></canvas>
 <div id="swipe-coach" hidden>
 <p id="swipe-coach-text">Swipe a finger across a rope</p>
 <div class="swipe-demo" aria-hidden="true"><span>👆</span></div>
 </div>
 </div></div>
-<div id="tip">
-<p>Swipe across ropes to cut them. You can cut several at once.</p>
-<button id="swipe-toggle" type="button" aria-expanded="false" aria-controls="swipe-coach">Show swipe demo</button>
-</div>
+<div class="dock">
+<p id="guide" data-show="false"></p>
 <div id="readout-slot">
 <div class="readout" id="readout">
 <div class="result-copy" role="status">
@@ -45,21 +54,55 @@
 <ul id="chapter-list" hidden></ul>
 </div>
 <div class="result-actions">
-<button id="reset">Restart</button>
 <button id="next" class="primary" hidden>Next level</button>
+<button id="replay-action" type="button" class="quiet">Replay</button>
 </div>
 </div>
 </div>
-<div class="actions">
-<details><summary>Hint &amp; cut controls</summary>
+<div class="dock-bar">
+<button id="reset" class="icon" type="button" aria-label="Restart" title="Restart"><svg><use href="#i-restart"/></svg></button>
+<button id="open-help" class="icon" type="button" aria-label="Help" aria-haspopup="dialog" aria-controls="help-sheet" title="Help"><svg><use href="#i-help"/></svg></button>
+</div>
+</div>
+
+<div class="sheet" id="levels-sheet" role="dialog" aria-modal="true" aria-labelledby="levels-title" hidden>
+<div class="sheet-panel tall">
+<button class="icon close" type="button" data-close aria-label="Close"><svg><use href="#i-close"/></svg></button>
+<h1 id="levels-title">After the Flood</h1>
+<p class="sheet-sub">CHAPTER I &middot; The village</p>
+<nav id="levels" aria-label="Village locations"></nav>
+</div>
+</div>
+
+<div class="sheet" id="settings-sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title" hidden>
+<div class="sheet-panel">
+<button class="icon close" type="button" data-close aria-label="Close"><svg><use href="#i-close"/></svg></button>
+<h2 id="settings-title">Settings</h2>
+<div class="sheet-list">
+<button id="fullscreen" type="button" class="row" hidden>Full screen</button>
+<button id="install-game" type="button" class="row" aria-expanded="false" aria-controls="install-help" hidden>Install game</button>
+<p id="install-help" hidden></p>
+<p class="replay-intro"><button id="replay-intro" type="button" class="row">Replay the opening</button></p>
+</div>
+</div>
+</div>
+
+<div class="sheet" id="help-sheet" role="dialog" aria-modal="true" aria-labelledby="help-title" hidden>
+<div class="sheet-panel">
+<button class="icon close" type="button" data-close aria-label="Close"><svg><use href="#i-close"/></svg></button>
+<h2 id="help-title">Help</h2>
 <p id="hint">Watch how the rafts swing as the current pulls them downstream.</p>
+<button id="swipe-toggle" type="button" class="row" aria-expanded="false" aria-controls="swipe-coach">Show swipe demo</button>
+<h3>Cut controls</h3>
 <div id="cut-buttons"></div>
-<p class="replay-intro"><button id="replay-intro" type="button">Replay the opening</button></p></details>
+</div>
 </div>
 </main>
 <script src="./river.js?v=phone-test" defer></script>
+<script src="./audio.js?v=w5" defer></script>
 <script src="./game.js?v=phone-test" defer></script>
 <script src="./fullscreen.js?v=focus" defer></script>
 <script src="./install.js" defer></script>
+<script src="./ui.js?v=w3" defer></script>
 </body>
 </html>

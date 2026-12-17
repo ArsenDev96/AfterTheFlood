@@ -9,6 +9,7 @@ const drawing = new Proxy({
 class Element {
   constructor() {
     this.events = {};
+    this.children = [];
     this.dataset = {};
     this.classList = {remove(){},toggle(){}};
     this.style = new Map();
@@ -18,7 +19,7 @@ class Element {
   getContext() { return drawing; }
   getBoundingClientRect() { return {left:0, top:0, width:480, height:600}; }
   setAttribute() {}
-  append(...children) { for(const child of children)child.parentElement=this; }
+  append(...children) { for(const child of children){child.parentElement=this;this.children.push(child);} }
   replaceChildren() {}
   setPointerCapture() {}
   hasPointerCapture() { return false; }
@@ -46,6 +47,8 @@ const createGame = (storage, gameDocument, reducedMotion=false) => {
 };
 const run = createGame(data, document);
 const frames = (count,rate=60)=>run(`for(let i=0;i<${count};i++)advance(1/${rate});draw();`);
+// Runs until the result card is offered (the walker crosses, goes in, the lit scene holds); returns seconds.
+const untilCard = (max=30)=>{let n=0;while(run('next.hidden')&&n<max*60){frames(1);n++;}return n/60;};
 const cut = (...indices)=>run(`${JSON.stringify(indices)}.forEach(i=>cut(i))`);
 const enter = stage=>run(`startLevel(${stage})`);
 const restart = ()=>elements.get('#reset').events.click();
@@ -68,7 +71,7 @@ assert.equal(run('levelButtons.every((button,i)=>button.disabled===(i>0))'),true
 assert.equal(run('rafts.length'),1);
 assert.equal(run('ropes.length'),1);
 assert.equal(run('buttons.length'),1);
-assert.equal(run('progress.textContent'),'0 / 1 raft');
+assert.equal(run('progress.textContent'),'Bridge restored: 0/1');
 assert.equal(elements.get('#next').textContent,'Continue');
 // The swipe coach is shown on the opening's actual rope.
 const coachOnRope = (coachElement, game) => {
@@ -106,7 +109,7 @@ assert.equal(run('rafts[0].phase'),'docked');
 assert.ok(steps>100&&steps<240,'the raft should drift for a couple of seconds: '+steps);
 assert.ok(run('Math.abs(rafts[0].contact.x-rafts[0].target)')<4,'the raft should cross well inside the mooring');
 status('won');
-assert.equal(run('progress.textContent'),'1 / 1 raft');
+assert.equal(run('progress.textContent'),'Bridge restored: 1/1');
 assert.match(run('message.textContent'),/carpenter is crossing/);
 assert.equal(data.get('after-the-flood-tutorial'),'1');
 assert.equal(data.get('after-the-flood-first-cut'),'1');
@@ -122,10 +125,10 @@ assert.equal(run('crossed'),1);
 assert.ok(run('restored>0'),'the light starts warming once the carpenter arrives');
 frames(60);
 assert.equal(run('restored'),1);
-assert.equal(elements.get('#readout').parentElement,elements.get('.board'));
+assert.ok(elements.get('#readout').dataset.result,'the result card is shown in the dock');
 assert.equal(elements.get('#result-title').textContent,'The workshop is lit');
 assert.match(run('message.textContent'),/order you cut/);
-assert.equal(elements.get('#reset').textContent,'Replay');
+assert.equal(elements.get('#reset').title,'Replay');
 assert.equal(elements.get('#next').hidden,false);
 assert.equal(elements.get('#next').textContent,'Continue');
 // The one-cut win does not depend on when the rope is cut, the frame rate, or the input.
@@ -214,12 +217,14 @@ assert.equal(elements.get('#readout').parentElement,elements.get('#readout-slot'
 assert.equal(elements.get('#next').hidden,true);
 assert.equal(run('levelButtons[1].disabled'),false);
 assert.equal(run('levelButtons[1].dataset.fresh'),'true');
-frames(240);
-assert.equal(run('crossed+restored'),2);
-assert.equal(elements.get('#readout').parentElement,elements.get('.board'));
-assert.equal(elements.get('#result-title').textContent,'Workshop reopened');
-assert.match(run('message.textContent'),/bakery is next/);
-assert.equal(elements.get('#reset').textContent,'Replay');
+const walk=untilCard(20);
+assert.ok(walk>5&&walk<14,'the carpenter crosses, goes in, and the lit bridge holds: '+walk+' s');
+assert.equal(run('crossed+restored+entered'),3,'the carpenter reached the door');
+assert.equal(run('level.walker'),undefined,'the Workshop keeps the carpenter');
+assert.ok(elements.get('#readout').dataset.result,'the result card is shown in the dock');
+assert.equal(elements.get('#result-title').textContent,'Workshop restored');
+assert.match(run('message.textContent'),/Life returns to the village/);
+assert.equal(elements.get('#reset').title,'Replay');
 assert.equal(elements.get('#next').hidden,false);
 assert.equal(elements.get('#next').textContent,'Continue to Bakery');
 
@@ -228,7 +233,7 @@ cut(0,1,2);
 frames(300);
 status('lost');
 assert.equal(run('message.textContent'),'The left raft passed right of gap 1. Its lower rope was gone, so nothing steered it in.');
-assert.equal(elements.get('#reset').textContent,'Try again');
+assert.equal(elements.get('#reset').title,'Try again');
 // The retry recalls the cause once, then the board reads as usual.
 restart();
 assert.equal(run('message.textContent'),'Try again. Last time, the left raft passed right of gap 1.');
@@ -303,13 +308,17 @@ assert.equal(run('message.textContent'),'Only its bottom rope holds the left raf
 run("for(let i=0;i<300&&!outcome;i++)advance(1/60)");
 status('won');
 // Bakery payoff: lights, open door, bread and steam come before Continue to Mill.
-assert.match(run('message.textContent'),/crossing to the bakery/);
+assert.match(run('message.textContent'),/baker is crossing to open the bakery/);
+assert.equal(run('level.walker'),'baker');
+assert.equal(run('walkerArt()===bakerArt'),true,'the Bakery walks the baker, not the carpenter');
+assert.equal(run('level.crafted&&level.entrance'),true);
 assert.equal(elements.get('#readout').parentElement,elements.get('#readout-slot'));
 assert.equal(data.get('after-the-flood-cleared'),'2');
 assert.equal(run('levelButtons[2].dataset.fresh'),'true');
-frames(240);
-assert.equal(run('crossed+restored'),2);
-assert.equal(elements.get('#readout').parentElement,elements.get('.board'));
+const walked=untilCard(20);
+assert.ok(walked>4&&walked<14,'the baker crosses, goes in, and the lit bridge holds: '+walked+' s');
+assert.equal(run('crossed+restored+entered'),3,'the baker reached the door');
+assert.ok(elements.get('#readout').dataset.result,'the result card is shown in the dock');
 assert.equal(elements.get('#result-title').textContent,'The bakery is open');
 assert.equal(elements.get('#next').hidden,false);
 assert.equal(elements.get('#next').textContent,'Continue to Mill');
@@ -341,7 +350,7 @@ for(const last of [6,7,8,9]){
   restart();
   cut(0,1,3,4);
   frames(360);
-  assert.equal(run('progress.textContent'),'2 / 3 rafts');
+  assert.equal(run('progress.textContent'),'Bridge restored: 2/3');
   cut(...[6,7,8,9].filter(index=>index!==last));
   frames(360);
   assert.ok(run('rafts[2].y-level.rafts[2].y')>60);
@@ -375,7 +384,7 @@ frames(240);
 assert.ok(run('wheelTurn')-turnEarly>4,'the wheel keeps turning, faster once running');
 assert.equal(run('crossed+restored'),2);
 assert.equal(elements.get('#result-title').textContent,'The watermill is running');
-assert.equal(elements.get('#readout').parentElement,elements.get('.board'));
+assert.ok(elements.get('#readout').dataset.result,'the result card is shown in the dock');
 assert.equal(elements.get('#next').hidden,false);
 assert.equal(elements.get('#next').textContent,'Continue to Sluice');
 assert.equal(run('levelButtons[3].dataset.fresh'),'true');
@@ -396,7 +405,7 @@ frames(66);
 status('lost');
 assert.equal(run('rafts[0].againstGate'),true);
 assert.equal(run('message.textContent'),'The raft reached the closed gate a moment before it began to open.');
-assert.equal(elements.get('#readout').parentElement,elements.get('.board'));
+assert.ok(elements.get('#readout').dataset.result,'the result card is shown in the dock');
 
 restart();
 assert.equal(run('message.textContent'),'Try again. Last time, the raft reached the closed gate a moment before it began to open.');
@@ -460,7 +469,7 @@ assert.equal(run('stage'),4);
 assert.equal(run('rafts.length'),2);
 assert.equal(run('ropes.length'),6);
 assert.equal(elements.get('#gate-indicator').textContent,'Gate closed');
-assert.equal(run('progress.textContent'),'0 / 2 rafts');
+assert.equal(run('progress.textContent'),'Bridge restored: 0/2');
 // One horizontal swipe releases a single raft by cutting its three ropes together.
 function releaseLock(from,to){
   const events=elements.get('canvas').events;
@@ -478,22 +487,22 @@ frames(480);
 status('lost');
 assert.equal(run('message.textContent'),'The left raft passed left of lock A. It was let go after hanging on its left rope.');
 assert.equal(elements.get('#readout').dataset.result,'lost');
-assert.equal(elements.get('#readout').parentElement,elements.get('.board'));
-assert.equal(elements.get('#reset').textContent,'Try again');
+assert.ok(elements.get('#readout').dataset.result,'the result card is shown in the dock');
+assert.equal(elements.get('#reset').title,'Try again');
 
 // Winning route: the player chooses an order. Release one raft, dock it, then the other.
 restart();
 assert.equal(elements.get('#result-title').hidden,true);
 assert.equal(elements.get('#readout').dataset.result,undefined);
 assert.equal(elements.get('#readout').parentElement,elements.get('#readout-slot'));
-assert.equal(elements.get('#reset').textContent,'Restart');
+assert.equal(elements.get('#reset').title,'Restart');
 frames(80);
 releaseLock(95,250);
 assert.equal(run('ropes.slice(0,3).every(rope=>rope.cut)'),true);
 assert.equal(run('ropes.slice(3).some(rope=>rope.cut)'),false);
 frames(300);
 assert.equal(run('rafts[0].phase'),'docked');
-assert.equal(run('progress.textContent'),'1 / 2 rafts');
+assert.equal(run('progress.textContent'),'Bridge restored: 1/2');
 frames(100);
 releaseLock(240,395);
 assert.equal(run('ropes.slice(3).every(rope=>rope.cut)'),true);
@@ -503,8 +512,8 @@ assert.equal(data.get('after-the-flood-cleared'),'5');
 frames(150);
 assert.equal(elements.get('#result-title').textContent,'Chapter complete');
 assert.equal(elements.get('#readout').dataset.result,'won');
-assert.equal(elements.get('#readout').parentElement,elements.get('.board'));
-assert.equal(elements.get('#reset').textContent,'Replay Locks');
+assert.ok(elements.get('#readout').dataset.result,'the result card is shown in the dock');
+assert.equal(elements.get('#reset').title,'Replay Locks');
 assert.equal(elements.get('#next').hidden,false);
 assert.equal(elements.get('#next').textContent,'Replay from Workshop');
 assert.equal(elements.get('#chapter-list').hidden,false);
@@ -611,8 +620,8 @@ function watch(game){
   assert.equal(game('outcome'),'lost');
   assert.equal(own.get('#result-title').textContent,'A raft was lost');
   assert.equal(game('message.textContent'),'The right raft reached gap 2 before the left raft had docked, so it could not seat.');
-  assert.equal(own.get('#reset').textContent,'Try again');
-  assert.equal(own.get('#readout').parentElement,own.get('.board'));
+  assert.equal(own.get('#reset').title,'Try again');
+  assert.ok(own.get('#readout').dataset.result,'the result card is shown in the dock');
   own.get('#reset').events.click();log.note();
   assert.equal(game('message.textContent'),'Try again. Last time, the right raft reached gap 2 before the left raft had docked.');
   assert.equal(own.get('#readout').parentElement,own.get('#readout-slot'));
@@ -625,8 +634,8 @@ function watch(game){
   assert.equal(game('outcome'),'won');
   assert.equal(store.get('after-the-flood-cleared'),'1');
   assert.equal(own.get('#next').hidden,true,'Continue waits for the payoff');
-  log.step(240);
-  assert.equal(own.get('#readout').parentElement,own.get('.board'));
+  log.step(840);   // the carpenter crosses, goes in and the lit bridge holds (about 7-12 s)
+  assert.ok(own.get('#readout').dataset.result,'the result card is shown in the dock');
   assert.equal(own.get('#next').textContent,'Continue to Bakery');
   assert.equal(game('levelButtons[1].dataset.fresh'),'true');
   own.get('#next').events.click();
@@ -684,7 +693,7 @@ function watch(game){
   while(game('outcome')===''&&count<400){game('advance(1/60)');count++;}
   assert.equal(game('outcome'),'won');
   assert.equal(game('crossed+restored'),2);
-  assert.equal(own.get('#readout').parentElement,own.get('.board'));
+  assert.ok(own.get('#readout').dataset.result,'the result card is shown in the dock');
   assert.equal(own.get('#next').textContent,'Continue to Bakery');
   assert.equal(own.get('#next').hidden,false);
 }
@@ -703,7 +712,7 @@ for(const [stage,cuts,title,nextText] of [
   assert.equal(game('outcome'),'won');
   assert.equal(game('crossed+restored'),2);
   assert.equal(own.get('#result-title').textContent,title);
-  assert.equal(own.get('#readout').parentElement,own.get('.board'));
+  assert.ok(own.get('#readout').dataset.result,'the result card is shown in the dock');
   assert.equal(own.get('#next').textContent,nextText);
   game('for(let i=0;i<60;i++)advance(1/60)');
   assert.equal(game('wheelTurn'),0);
@@ -734,7 +743,7 @@ for(const [stage,plans] of [
   assert.equal(game('outcome'),'won');
   assert.equal(game('crossed'),1);
   assert.equal(game('restored'),1);
-  assert.equal(own.get('#readout').parentElement,own.get('.board'));
+  assert.ok(own.get('#readout').dataset.result,'the result card is shown in the dock');
   assert.equal(own.get('#next').hidden,false);
   assert.equal(own.get('#next').textContent,'Continue');
   own.get('#next').events.click();
@@ -836,7 +845,7 @@ const gameAt = (cleared,reduced=false,extra=[]) => {
   assert.equal(game('message.textContent'),'The left raft is loose. It will reach the gate in about 1.1 s.');
   until('rafts[0].phase==="docked"');
   assert.equal(game('message.textContent'),'The left raft is in lock A. The right raft is still out.');
-  assert.equal(game('progress.textContent'),'1 / 2 rafts');
+  assert.equal(game('progress.textContent'),'Bridge restored: 1/2');
   // The right raft released while the gate is shut fails on its own account.
   until('gateState().label==="Closed"');
   game('cut(3);cut(4);cut(5)');
@@ -858,7 +867,7 @@ const gameAt = (cleared,reduced=false,extra=[]) => {
   until('restored===1',400);
   assert.equal(own.elements.get('#result-title').textContent,'Chapter complete');
   assert.equal(own.elements.get('#chapter-list').hidden,false);
-  assert.equal(own.elements.get('#reset').textContent,'Replay Locks');
+  assert.equal(own.elements.get('#reset').title,'Replay Locks');
   assert.equal(own.elements.get('#next').textContent,'Replay from Workshop');
   // Chapter completion survives a reload: the restored scene and its panel come back.
   const again = isolated();
@@ -1115,16 +1124,19 @@ for(const [stage,title,nextText] of [[3,'The sluice is working','Continue to Loc
     game('advance(1/60)');
     const count=game('lanternLitAt.filter(time=>time!=null).length');
     assert.ok(count>=lit);lit=count;
-    assert.ok(game('lanternLitAt.every((time,i)=>time==null||lanternWalker()>=bridgeLanterns[i]+3)'));
+    assert.ok(game('lanternLitAt.every((time,i)=>time==null||lanternWalker()>=workshopBridgeLanterns[i]+3)'));
   }
-  assert.equal(lit,5,'every lantern lit before the door opens');
+  assert.equal(lit,game('workshopBridgeLanterns.length'),'every lantern is lit before the door opens');
   assert.equal(own.elements.get('#next').hidden,true,'the lit bridge holds before the panel');
+  // The hold starts when the carpenter has gone in (entered), not when the door opens.
+  until('entered>=1');
+  assert.equal(own.elements.get('#next').hidden,true,'the carpenter is in; the lit bridge still holds');
   const held=until('!next.hidden');
   assert.ok(Math.abs(held/60-game('level.payoffHold'))<.05,'held '+held/60+' s');
-  // Other boards keep their old cut and dock feedback.
-  game('startLevel(1);cut(0);for(let i=0;i<30;i++)advance(1/60)');
+  // Boards without the polished treatment keep their old cut and dock feedback.
+  game('cleared=3;startLevel(2);cut(0);for(let i=0;i<30;i++)advance(1/60)');
   assert.equal(game('effects.length+String(ropes[0].cutPoint)'),'0undefined');
-  assert.equal(game('levels.filter(board=>board.polished).map(board=>board.name).join()'),'Workshop');
+  assert.equal(game('levels.filter(board=>board.polished).map(board=>board.name).join()'),'Workshop,Bakery');
 }
 // Workshop art set: only the Workshop uses it, its images come from art/workshop, and
 // the bank fit keeps the painted door and window on the board. Until the images load
@@ -1134,7 +1146,7 @@ for(const [stage,title,nextText] of [[3,'The sluice is working','Continue to Loc
   assert.equal(game('levels.filter(board=>board.dusk).map(board=>board.name).join()'),'Workshop');
   assert.equal(game('Boolean(tutorialLevel.dusk)'),false);
   assert.equal(game('Object.values(workshopArt).map(image=>image.src).join()'),
-    ['water','banks','raft','doorway','reference-glints'].map(name=>'./art/workshop/workshop-'+name+'.webp').join());
+    ['water','banks','raft','doorway','reference-glints','bridge-lanterns'].map(name=>'./art/workshop/workshop-'+name+'.webp').join());
   assert.equal(game('workshopReady()'),null);
   game('draw();cut(0);cut(1);for(let i=0;i<240;i++)advance(1/60);draw()');
   // Shifts between the listed rows are straight-line blends, and hold past the ends.
@@ -1168,10 +1180,10 @@ for(const [stage,title,nextText] of [[3,'The sluice is working','Continue to Loc
   assert.ok(Math.abs(bank[0].y-(lantern.y-20))<=6,'starts about 20 px above the lantern');
   assert.ok(bank[0].y+bank[0].height>=g('bridgeY')-12,'reaches the pier');
   assert.ok(Math.abs(bank[1].y-500)<=4,'continues from the first open water below the pier');
-  assert.deepEqual(bridge.map(b=>b.sprite),['bridge0','bridge1','bridge2','bridge1','bridge3']);
-  assert.deepEqual(bridge.map(b=>Boolean(b.flip)),[false,false,false,true,false]);
-  assert.equal(bridge.length,g('bridgeLanterns.length'));
-  for(const b of bridge)assert.ok(b.width>=46&&b.width<=55&&b.height>=82&&b.height<=98&&b.alpha>=.8&&b.alpha<=.93,JSON.stringify(b));
+  assert.deepEqual(bridge.map(b=>b.sprite),['bridge0','bridge1','bridge2','bridge3']);
+  assert.deepEqual(g('workshopBridgeLanterns'),[102,184,270,347]);
+  assert.equal(bridge.length,g('workshopBridgeLanterns.length'));
+  for(const b of bridge)assert.ok(b.width>=54&&b.width<=60&&b.height>=96&&b.height<=112&&b.alpha>=.9&&b.alpha<=.95,JSON.stringify(b));
   assert.equal(new Set(bridge.map(b=>b.alpha)).size,bridge.length,'bridge reflections vary in strength');
   assert.ok(Math.abs(g('workshopGlints.bridgeTop')-deckBottom)<=3,'bridge reflections start below the deck');
   const watch=game=>{
@@ -1185,15 +1197,62 @@ for(const [stage,title,nextText] of [[3,'The sluice is working','Continue to Loc
     game('cut(0);cut(1)');until('rafts[0].phase==="docked"');
     game('cut(3);cut(4);cut(5);cut(6)');until('outcome');
     assert.equal(game('outcome'),'won');
-    const first=seen(),lamps=g('bridgeLanterns');
+    const first=seen(),lamps=g('workshopBridgeLanterns');
     assert.equal(first.length,bank.length+bridge.length);
     assert.deepEqual(first.slice(bank.length).map(([,x])=>x),lamps,'each reflection under its lamp');
+    if(!reduced)until('crossed>=1');
+    const lit=seen();
+    assert.ok(Math.abs(lit[0][2]-bank[0].alpha)<=bank[0].alpha*.035,'the upper bank reflection keeps its intensity (within its 3% flicker)');
+    assert.ok(lit[1][2]<bank[1].alpha*.4,'the lower bank reflection softens when the first bridge lamp is lit');
     if(reduced)assert.deepEqual(first.slice(bank.length).map(([,,a])=>a),bridge.map(b=>b.alpha));
     else{
       assert.ok(first.slice(bank.length).some(([,,a])=>a<.001),'bridge reflections wait for their lamps');
-      until('crossed>=1');
-      assert.deepEqual(seen().slice(bank.length).map(([,,a])=>a),bridge.map(b=>b.alpha),'all lit after the crossing');
+      lit.slice(bank.length).forEach(([,,a],i)=>assert.ok(Math.abs(a-bridge[i].alpha)<=bridge[i].alpha*.07,'lamp '+i+' fully lit after the crossing (within its flicker): '+a));
     }
+  }
+}
+// Animated reflections vary locally while their destination rows stay anchored.
+{
+  for(const reduced of [false,true]){
+    const {game}=gameAt(0,reduced);
+    const sample=time=>JSON.parse(game(`(()=>{
+      elapsed=${time};
+      const draws=[],original=ctx.drawImage,alpha=ctx.globalAlpha;
+      ctx.drawImage=(image,sx,sy,sw,sh,x,y,w,h)=>draws.push({x,y,w,h,alpha:ctx.globalAlpha});
+      try{drawGlintSprite({sprite:'bridge0',x:102,y:503,width:56,height:96,alpha:.93});}
+      finally{ctx.drawImage=original;ctx.globalAlpha=alpha;}
+      return JSON.stringify(draws);
+    })()`));
+    const first=sample(0),later=sample(.47);
+    assert.equal(first.length,reduced?1:16);
+    assert.deepEqual(first.map(({y,h})=>[y,h]),later.map(({y,h})=>[y,h]));
+    if(reduced)assert.deepEqual(first,later,'reduced motion uses one unchanged reflection sprite');
+    else{
+      const shift=first.map(({x,w},i)=>later[i].x+later[i].w/2-x-w/2);
+      assert.ok(shift.some(delta=>delta>.05)&&shift.some(delta=>delta<-.05),'different bands move in different directions');
+      assert.ok(first.some(({alpha},index)=>Math.abs(alpha-later[index].alpha)>.01));
+      assert.ok(later.every(({x,w})=>Math.abs(x+w/2-102)<3),'the reflection stays under the lamp');
+    }
+  }
+}
+// Fine highlights drift with the current and stay still on replay of a given instant.
+for(const reduced of [false,true]){
+  const {game}=gameAt(0,reduced);
+  const flecks=t=>JSON.parse(game(`(()=>{
+    elapsed=${t};
+    const marks=[],fill=ctx.fillRect;
+    ctx.fillRect=(x,y,w,h)=>marks.push([x,y,w,h,ctx.globalAlpha]);
+    try{drawGlintSprite({sprite:'bridge0',x:102,y:501,width:56,height:102,alpha:.93});}
+    finally{ctx.fillRect=fill;}
+    return JSON.stringify(marks);
+  })()`));
+  const a=flecks(0),b=flecks(.1);
+  assert.deepEqual(a,flecks(0));
+  if(reduced){assert.deepEqual(a,[]);assert.deepEqual(b,[]);}
+  else{
+    assert.ok(a.length>0 && b.length>0);
+    assert.ok(a.some((m,i)=>b[i] && b[i][1]>m[1] && b[i][4]!==m[4]));
+    assert.ok([...a,...b].every(([x,y,w,h,opacity])=>x>74 && x+w<130 && y>=501 && y<604 && opacity>=0 && opacity<=.93));
   }
 }
 // Reduced motion on the Workshop: no lantern flares, and the panel comes with the win.

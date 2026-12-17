@@ -1,0 +1,21 @@
+# Review captures and temporary development artifacts (kept locally, not versioned)
+workshop-review/
+bakery-review/
+# Applied patch packages from earlier phases
+workshop-light/
+workshop-bridge-lighting/
+workshop-moving-reflections/
+*.patch
+*.zip
+# Local tooling
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.cache/
+.tmp/
+tmp/
+*.log
+.DS_Store
+Thumbs.db

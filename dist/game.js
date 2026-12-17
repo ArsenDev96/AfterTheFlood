@@ -22,6 +22,19 @@ const gateIndicator=document.querySelector('#gate-indicator');
 const coachText=document.querySelector('#swipe-coach-text');
 const replayIntro=document.querySelector('#replay-intro');
 const chapterList=document.querySelector('#chapter-list');
+const guideEl=document.querySelector('#guide');
+const locationEl=document.querySelector('#location');
+const chapterEl=document.querySelector('#chapter-label');
+const replayAction=document.querySelector('#replay-action');
+// The header names the place, not the puzzle (the puzzle's own title stays in #objective for
+// screen readers).
+const placeNames={Workshop:'The Workshop',Bakery:'The Bakery',Mill:'The Old Mill',Sluice:'The Sluice Gate',Locks:'The Twin Locks',Opening:'The Crossing'};
+const romans=['I','II','III','IV','V'];
+// The Reset button is an icon; its words live in its label and in the card's Replay action.
+function setResetLabel(text){
+  reset.setAttribute('aria-label',text);reset.title=text;
+  if(replayAction)replayAction.textContent=text;
+}
 
 const ropeColor='#e9d0a1';
 const bridgeY=475;
@@ -45,17 +58,17 @@ const levels=[
     current:{kind:'workshop',y:150},
     name:'Workshop', title:'Reconnect the workshop',
     victory:'Both rafts docked! The carpenter is crossing to reopen the workshop.',
-    payoff:'workshop', walkTo:446,
+    payoff:'workshop', walkTo:446, entrance:true,
     // Clip-ready feedback on this board (see "Workshop polish" below): the cut snaps and
     // recoils, the rope left on a raft twangs as it takes the load, docking splashes and
     // settles, lanterns flare as the carpenter passes, and the lit bridge holds a moment
     // before the panel.
-    polished:true, payoffHold:1.3,
+    polished:true, payoffHold:1.2,
     // The approved dusk scene from its own art set (see "Workshop art" below): deep teal
     // water, cool banks with one lantern lit and the workshop dark; on the win the light
     // runs along the new bridge to the workshop door as it opens.
     dusk:true,
-    payoffTitle:'Workshop reopened', payoffText:'The carpenter is back at the bench. The bakery is next.',
+    payoffTitle:'Workshop restored', payoffText:'Life returns to the village.',
     intro:'Bring the left raft into gap 1 first. A rope you leave tied keeps pulling its raft.',
     // Named, event-driven status lines, and colour-matched numbers on each raft and its gap.
     feedback:{rafts:['left raft','right raft'],gaps:['gap 1','gap 2']},
@@ -79,8 +92,12 @@ const levels=[
   {
     current:{kind:'bakery',y:142},
     name:'Bakery', title:'Open the village bakery',
-    victory:'Both rafts docked! The carpenter is crossing to the bakery.',
+    victory:'Both rafts docked! The baker is crossing to open the bakery.',
     payoff:'bakery', walkTo:426, darkHouse:true,
+    // Built with the Workshop's physical rendering (crafted), its own morning light, and the
+    // carpenter walking to the bakery door at the Workshop's corrected scale.
+    crafted:true, polished:true, entrance:true, payoffHold:1.2, tone:'dawn', houseClip:412,
+    route:[[62,484],[438,484],[450,470],[458,462]], quayPace:38, doorSpot:[458,452], walker:'baker', walkerScale:.88,
     payoffTitle:'The bakery is open', payoffText:'Warm bread is on the counter again. The watermill is next.',
     intro:'A rope you leave tied keeps steering its raft. Cut a raft’s last rope and it is committed to its path.',
     hint:'Use short swipes when ropes sit close together. A line lower down can change the way a raft turns.',
@@ -197,13 +214,13 @@ const tutorialLevel={
     ] }
   ]
 };
-let stage=0, level, rafts, ropes, buttons, particles, pointer, lastPoint, trail, elapsed, outcome, crossed, audio, soundOn=false;
+let stage=0, level, rafts, ropes, buttons, particles, pointer, lastPoint, trail, elapsed, outcome, crossed, entered=0, awake=0, smokeStart=null, soundOn=false;
 let cleared=0, accumulator=0, wake=[], foam=[], gateTime=0;
 let firstCutMade=false, tutorialDone=false, returning=false, restored=0, keyboardCut=false;
 let freshBoard=-1, lastLoss=null, wheelTurn=0;
 // Workshop polish: short-lived marks (cut flashes, dock ripples and seams), when each
 // bridge lantern lit, and the pause between the finished payoff and the result panel.
-let effects=[], lanternLitAt=[], payoffWait=0;
+let effects=[], lanternLitAt=[], payoffWait=0, stepSeen=-2, doorHeard=false, reopened=false, cueHeard=false, workshopHeard=false;
 // Mill, keyboard: the "cut together" group for the middle section (null on other boards).
 let groupCut=null;
 // Gate boards: when each loose raft reached the gate (cycle seconds), and the marks
@@ -223,7 +240,7 @@ try{
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const levelButtons=levels.map(({name},i)=>{
   const button=document.createElement('button');
-  button.textContent=name;
+  button.innerHTML='<span class="num">'+romans[levelNav.children.length]+'</span><span class="name">'+(placeNames[name]??name)+'</span><span class="state"></span>';
   button.addEventListener('click',()=>{
     if(stage===TUTORIAL&&!tutorialDone)skipTutorial();
     startLevel(i);
@@ -248,7 +265,8 @@ function skipTutorial(){
 }
 function updateProgress(){
   const count=rafts.filter(raft=>raft.phase==='docked').length;
-  progress.textContent=count+' / '+rafts.length+(rafts.length===1?' raft':' rafts');
+  progress.textContent='Bridge restored: '+count+'/'+rafts.length;
+  progress.style.setProperty('--p',rafts.length?count/rafts.length:0);
   return count;
 }
 function showSwipeCoach(show){
@@ -277,7 +295,7 @@ function startLevel(i){
   if(i!==TUTORIAL&&(i<0||i>=levels.length||i>cleared))return;
   ghostArrivals=outcome==='lost'&&stage===i?arrivals:[];
   arrivals=[];
-  stage=i;level=i===TUTORIAL?tutorialLevel:levels[i];
+  stage=i;level=i===TUTORIAL?tutorialLevel:levels[i];setCarpenterRoute();
   if(pointer!=null&&canvas.hasPointerCapture(pointer))canvas.releasePointerCapture(pointer);
   releasePageHeight();
   ropes=[];
@@ -304,15 +322,17 @@ function startLevel(i){
   });
   groupCut=buildGroupCut();
   controls.replaceChildren(...buttons,...(groupCut?[groupCut.box]:[]));
-  pointer=null;keyboardCut=false;trail=[];particles=[];outcome='';crossed=0;restored=0;wheelTurn=0;elapsed=0;accumulator=0;wake=[];foam=[];
+  pointer=null;keyboardCut=false;trail=[];particles=[];outcome='';crossed=0;entered=0;awake=0;smokeStart=null;restored=0;wheelTurn=0;elapsed=0;accumulator=0;wake=[];foam=[];
   effects=[];lanternLitAt=[];payoffWait=0;
+  stepSeen=-2;doorHeard=reopened=cueHeard=workshopHeard=false;fx('reset');
   delete board.dataset.result;
   delete readout.dataset.result;
+  if(level.dusk)board.dataset.scene='workshop';else if(level.crafted)board.dataset.scene='bakery';else delete board.dataset.scene;
   readoutSlot.append(readout);
   resultTitle.hidden=true;
   resultTitle.textContent='';
   chapterList.hidden=true;
-  reset.textContent='Restart';
+  setResetLabel('Restart');
   reset.classList.remove('primary');
   message.textContent=level.intro??'Guide the rafts into the marked gaps.';
   // After a loss, the retry opens by recalling what went wrong (never the cut order).
@@ -320,6 +340,8 @@ function startLevel(i){
   lastLoss=null;
   if(freshBoard===i)freshBoard=-1;
   objective.textContent=level.title;hint.textContent=level.hint;
+  if(locationEl)locationEl.textContent=placeNames[level.name]??level.name;
+  if(chapterEl)chapterEl.textContent=level.tutorial?'PROLOGUE':'CHAPTER I';
   gateTime=0;gateIndicator.hidden=!level.gate;
   updateGateIndicator();
   next.hidden=true;
@@ -340,45 +362,25 @@ function endpoint(rope){
   const [x,y]=rope.offset, cosine=Math.cos(raft.rotation), sine=Math.sin(raft.rotation);
   return {x:raft.x+x*cosine-y*sine,y:raft.y+x*sine+y*cosine};
 }
-function playTone(frequency,duration,kind='sine',gain=.08,delay=0){
-  if(!soundOn||!audio||audio.state!=='running')return;
-  const now=audio.currentTime+delay, oscillator=audio.createOscillator(), envelope=audio.createGain();
-  oscillator.type=kind;
-  oscillator.frequency.setValueAtTime(frequency,now);
-  oscillator.frequency.exponentialRampToValueAtTime(frequency*.52,now+duration);
-  envelope.gain.setValueAtTime(gain,now);
-  envelope.gain.exponentialRampToValueAtTime(.001,now+duration);
-  oscillator.connect(envelope);envelope.connect(audio.destination);
-  oscillator.start(now);oscillator.stop(now+duration);
-}
-let noiseBuffer;
-// Filtered noise on the same audio context: the crack of a rope, the slap of water.
-function playNoise(duration,frequency,gain=.06,delay=0,type='bandpass'){
-  if(!soundOn||!audio||audio.state!=='running')return;
-  if(!noiseBuffer){
-    noiseBuffer=audio.createBuffer(1,Math.ceil(audio.sampleRate*.5),audio.sampleRate);
-    const data=noiseBuffer.getChannelData(0);
-    for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
-  }
-  const now=audio.currentTime+delay,source=audio.createBufferSource(),filter=audio.createBiquadFilter(),envelope=audio.createGain();
-  source.buffer=noiseBuffer;filter.type=type;filter.frequency.value=frequency;filter.Q.value=type==='bandpass'?1.3:.7;
-  envelope.gain.setValueAtTime(gain,now);envelope.gain.exponentialRampToValueAtTime(.001,now+duration);
-  source.connect(filter);filter.connect(envelope);envelope.connect(audio.destination);
-  source.start(now);source.stop(now+duration);
-}
+// All sound lives in audio.js (window.Sfx). playTone/playNoise are the older single sounds the
+// other boards still use; the Workshop's own sounds are the named events below. Without
+// Sfx (tests, no audio support) every call is a no-op.
+const fx=(name,...args)=>globalThis.Sfx?.[name]?.(...args);
+const playTone=(frequency,duration,kind,gain,delay)=>fx('tone',frequency,duration,kind,gain,delay);
+const playNoise=(duration,frequency,gain,delay,type)=>fx('noise',duration,frequency,gain,delay,type);
+// Stereo position from a board x: the bridge is wide, so keep it gentle.
+const panOf=x=>Math.max(-.7,Math.min(.7,(x/width*2-1)*.6));
+// The board's scene audio (restored workshop activity) follows what is on screen.
+function syncSceneAudio(){fx('workshop',Boolean(level?.payoff==='workshop'&&awake>=1));}
 sound.addEventListener('click',async()=>{
+  const engine=globalThis.Sfx;
+  if(!engine?.supported){sound.setAttribute('aria-label','No audio');sound.disabled=true;return;}
   if(!soundOn){
-    const Audio=window.AudioContext||window.webkitAudioContext;
-    if(!Audio){sound.textContent='No audio';sound.disabled=true;return;}
-    try{
-      audio??=new Audio();
-      await audio.resume();
-      soundOn=audio.state==='running';
-    }catch{soundOn=false;}
-  }else soundOn=false;
-  sound.textContent=soundOn?'Sound on':'Sound off';
+    try{soundOn=await engine.enable();}catch{soundOn=false;}
+    if(soundOn)syncSceneAudio();
+  }else{engine.disable();soundOn=false;}
+  sound.setAttribute('aria-label',soundOn?'Sound on':'Sound off');
   sound.setAttribute('aria-pressed',String(soundOn));
-  if(soundOn)playTone(385,.14);
 });
 function cut(index,point){
   const rope=ropes[index];
@@ -412,12 +414,15 @@ function cut(index,point){
     rope.cutPoint={x:point.x,y:point.y};rope.cutRotation=owner.rotation;
     effects.push({kind:'snap',x:point.x,y:point.y,at:elapsed,life:.26,
       angle:Math.atan2(end.y-rope.y,end.x-rope.x)});
-    playNoise(.07,2600,.1);                       // the crack
-    playTone(560+index*37,.07,'triangle',.05);    // and the twang of the freed end
+    const shore=workshopLayers?.shore,row=Math.max(0,Math.min(height-1,Math.round(end.y)));
+    if(shore&&end.x>shore.left[row]+4&&end.x<shore.right[row]-4)           // the raft's end of the rope falls in the river
+      effects.push({kind:'plip',x:end.x,y:end.y+4,at:elapsed+.2,life:.95});
+    fx('cut',panOf(point.x),Boolean(rope.working));   // the crack and the freed end's whip
   }else playTone(330+index*51,.085,'triangle');
   const raft=rafts[rope.raft];
   if(raft.phase!=='docked'&&!raft.release&&attachedLines(raft).length===0)
     raft.release={hung:raft.hangTime>.9,held:raft.heldBefore,againstGate:Boolean(raft.againstGate)};   // how the raft was let go
+  if(level.polished&&raft.release&&!raft.releaseHeard){raft.releaseHeard=true;fx('release',panOf(raft.x));}
   if(raft.phase!=='docked'&&level.feedback){
     raft.noted=false;
     message.textContent=cutFeedback(raft);
@@ -570,10 +575,15 @@ function finish(result,reason){
     if(level.tutorial)completeTutorial();
     else saveCleared();
     message.textContent=reason;
-    playTone(523,.32,'sine',.05);
-    playTone(659,.34,'sine',.05,.085);
+    if(!level.polished){
+      playTone(523,.32,'sine',.05);
+      playTone(659,.34,'sine',.05,.085);
+    }
     // Reduced motion: the carpenter is already home and the light already on.
-    if(reducedMotion){crossed=1;restored=1;presentPayoffResult();}
+    if(reducedMotion){
+      crossed=1;entered=1;awake=1;restored=1;presentPayoffResult();
+      if(level.entrance){cueHeard=workshopHeard=true;fx('restored');syncSceneAudio();}
+    }
     return;
   }
   board.dataset.result=result;
@@ -583,12 +593,12 @@ function finish(result,reason){
     : (rafts.length===1?'Raft lost':'A raft was lost');
   resultTitle.hidden=false;
   message.textContent=won?reason:reason.replace(/^Raft lost downstream\. /,'');
-  reset.textContent=won?'Replay':'Try again';
+  setResetLabel(won?'Replay':'Try again');
   reset.classList.toggle('primary',!won||stage===levels.length-1);
-  board.append(readout);
+  readoutSlot.append(readout);
   for(const button of buttons)button.disabled=true;
   if(!won)return;
-  if(reducedMotion)crossed=1;
+  if(reducedMotion){crossed=1;entered=1;awake=1;}
   saveCleared();
   next.hidden=stage===levels.length-1;
   playTone(523,.32,'sine',.05);
@@ -620,12 +630,12 @@ function presentPayoffResult(quiet=false){
   if(chapterEnd)chapterList.replaceChildren(...chapterLines.map(text=>{
     const item=document.createElement('li');item.textContent='✓ '+text;return item;
   }));
-  reset.textContent=chapterEnd?'Replay Locks':'Replay';
+  setResetLabel(chapterEnd?'Replay Locks':'Replay');
   reset.classList.remove('primary');
-  board.append(readout);
+  readoutSlot.append(readout);
   next.hidden=false;
   if(quiet)return;
-  playTone(784,.46,'sine',.05);
+  if(!level.polished)playTone(784,.46,'sine',.05);
   // The pressed Cut button is disabled by now, so keyboard players land on Continue.
   if(keyboardCut)next.focus({preventScroll:true});
 }
@@ -634,7 +644,7 @@ function showChapterComplete(){
   for(const raft of rafts){raft.x=raft.target;raft.y=bridgeY;raft.rotation=0;raft.phase='docked';}
   for(const rope of ropes){rope.cut=true;rope.stub=endpoint(rope);rope.cutAt=-9;}
   for(const button of buttons)button.disabled=true;
-  outcome='won';crossed=1;restored=1;
+  outcome='won';crossed=1;entered=1;awake=1;restored=1;
   showSwipeCoach(false);swipeToggle.disabled=true;
   updateProgress();updateGateIndicator();presentPayoffResult(true);
 }
@@ -643,10 +653,13 @@ function dock(raft){
   updateGroupCut();
   if(level.polished){
     raft.settledAt=elapsed;                       // drawRaft bobs it briefly
+    if(!reducedMotion)effects.push({kind:'lap',x:raft.target,half:raft.halfWidth,at:elapsed,life:1.2});
     if(!reducedMotion)for(const k of [0,1])
       effects.push({kind:'ripple',x:raft.target,y:bridgeY+4,at:elapsed+k*.16,life:.8,rx:raft.halfWidth+8,grow:44});
   }
-  if(updateProgress()===rafts.length)finish('won',level.victory);
+  const everyDocked=updateProgress()===rafts.length;
+  if(level.polished)fx('dock',panOf(raft.target),everyDocked);
+  if(everyDocked)finish('won',level.victory);
   else if(level.feedback){
     const index=rafts.indexOf(raft);
     const dependents=rafts.filter(other=>other.phase!=='docked'&&other.needs?.includes(index));
@@ -660,10 +673,10 @@ function dock(raft){
     const out=rafts.filter(other=>other.phase==='held'&&!other.needs&&!dependents.includes(other));
     if(!dependents.length&&out.length)text+=` ${capital(theRafts(out))} ${out.length>1?'are':'is'} still out.`;
     message.textContent=text;
-    playTone(174,.18,'triangle');
+    if(!level.polished)playTone(174,.18,'triangle');
   }else{
     message.textContent='Raft docked. Bring in the remaining rafts.';
-    playTone(174,.18,'triangle');
+    if(!level.polished)playTone(174,.18,'triangle');
   }
 }
 // Distance constraints can pull on a raft, but a slack line cannot push it.
@@ -1235,28 +1248,39 @@ function advance(dt){
   for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=150*dt;p.life-=dt;}
   particles=particles.filter(p=>p.life>0);
   if(outcome==='won'){
-    crossed=Math.min(1,crossed+dt*.62);
+    // The Workshop carpenter walks at a steady pace (see "Workshop carpenter"); the other
+    // boards keep their eased crossing.
+    crossed=level.entrance?walkCarpenterBridge(dt):Math.min(1,crossed+dt*.62);
     if(level.wheel&&!reducedMotion)wheelTurn+=dt*(.6+3.4*crossed);   // the wheel spins up
-    if(level.payoff&&crossed===1&&restored<1){
+    if(level.payoff&&crossed===1&&(restored<1||entered<1)){
       restored=Math.min(1,restored+dt*1.4);
+      // The Workshop carpenter then climbs the quay and goes in; the panel waits for him.
+      if(level.entrance)entered=walkCarpenterQuay(dt);
       // Reduced motion keeps the panel immediate; otherwise the lit scene can hold first.
-      if(restored===1){if(level.payoffHold&&!reducedMotion)payoffWait=level.payoffHold;else presentPayoffResult();}
+      if(restored===1&&(entered>=1||!level.entrance)){if(level.payoffHold&&!reducedMotion)payoffWait=level.payoffHold;else presentPayoffResult();}
     }else if(payoffWait>0){
       payoffWait-=dt;
       if(payoffWait<=0){payoffWait=0;presentPayoffResult();}
     }
-    if(level.polished)lightLanterns();
+    if(level.polished){lightLanterns();if(!reducedMotion)fx('motion',0);}
+    if(level.entrance){carpenterSteps();awakenWorkshop(dt);}
     expireEffects();
     updateGateIndicator();return;
   }
-  if(outcome)return;
+  if(outcome){if(level.polished)fx('motion',0);return;}
   accumulator+=dt;
   while(accumulator>=simulationStep&&!outcome){
     advanceCurrent(simulationStep);
     accumulator-=simulationStep;
   }
   if(!reducedMotion&&!outcome)emitContactBubbles(dt);
-  if(level.polished&&!outcome)watchRopeLoad(dt);
+  if(level.polished&&!outcome){
+    watchRopeLoad(dt);
+    // The fastest raft sets the sound of the water; it keeps its place across the board.
+    let fastest=0,at=0;
+    for(const raft of rafts){const v=raft.phase==='docked'?0:Math.hypot(raft.vx,raft.vy);if(v>fastest){fastest=v;at=raft.x;}}
+    fx('motion',fastest/170,panOf(at));
+  }
   expireEffects();
   updateGateIndicator();
 }
@@ -1280,8 +1304,7 @@ function expireEffects(){
   if(effects.length)effects=effects.filter(effect=>elapsed-effect.at<effect.life);
 }
 function contactSplash(raft,index){
-  playTone(150,.2,'triangle',.11);playTone(92,.26,'sine',.09,.015);   // wood meeting wood
-  playNoise(.2,750,.07,.01,'lowpass');                                 // and the water it pushes
+  fx('contact',panOf(raft.target));                                    // wood meeting wood, and the water it pushes
   for(const side of [-1,1]){
     effects.push({kind:'seam',x:raft.target+side*raft.halfWidth,at:elapsed,life:.7});
     if(reducedMotion)continue;
@@ -1298,10 +1321,15 @@ function contactSplash(raft,index){
 function watchRopeLoad(dt){
   for(const rope of ropes){
     const working=workingRope(rope);
-    if(working&&!rope.working)rope.loadAt=elapsed;
+    if(working&&!rope.working){
+      rope.loadAt=elapsed;
+      fx('ropeLoad',panOf(rope.x),Math.hypot(rafts[rope.raft].vx,rafts[rope.raft].vy)/160);
+    }
     rope.working=working;
-    if(!working||reducedMotion)continue;
+    if(!working)continue;
     const raft=rafts[rope.raft],speed=Math.hypot(raft.vx,raft.vy);
+    if(Math.random()<dt*.7*Math.min(1,speed/140))fx('strain',panOf(rope.x),Math.min(1,speed/140));
+    if(reducedMotion)continue;
     if(Math.random()<dt*16*Math.min(1,speed/180)){
       const end=endpoint(rope),u=.35+Math.random()*.55;
       particles.push({x:mix(rope.x,end.x,u),y:mix(rope.y,end.y,u),vx:(Math.random()-.5)*30,vy:-15-Math.random()*25,color:'#bfeee6',life:.32,dot:1.3});
@@ -1309,15 +1337,14 @@ function watchRopeLoad(dt){
   }
 }
 function lanternWalker(){
+  if(level.entrance)return mix(carpenterPath[0][0],carpenterPath[1][0],crossed);
   return mix(70,level.walkTo??420,ease(crossed));
 }
 function lightLanterns(){
   if(reducedMotion)return;
   const walker=lanternWalker();
-  bridgeLanterns.forEach((x,i)=>{
-    if(lanternLitAt[i]!=null||walker<x+3)return;   // halfway up drawBridgeLanterns' light-up ramp
-    lanternLitAt[i]=elapsed;
-    for(let k=0;k<6;k++)particles.push({x:x+(k-2.5)*1.5,y:439,vx:(k-2.5)*14,vy:-55-k%3*22,color:k%2?'#ffe2a0':'#ffb85c',life:.55,dot:1.6});
+  workshopBridgeLanterns.forEach((x,i)=>{
+    if(lanternLitAt[i]==null&&walker>=x+3){lanternLitAt[i]=elapsed;fx('lantern',panOf(x));}
   });
 }
 function rect(x,y,w,h,r,color){
@@ -1365,7 +1392,7 @@ const imageReady=image=>image.complete&&image.naturalWidth>0;
 // open door. The opening and the other boards keep the canal art above. Water and banks
 // are prepared once, after loading; if they are not ready yet the canal art is drawn.
 const workshopArt={};
-for(const [name,file] of [['water','water'],['banks','banks'],['raft','raft'],['doorway','doorway'],['glints','reference-glints']]){
+for(const [name,file] of [['water','water'],['banks','banks'],['raft','raft'],['doorway','doorway'],['glints','reference-glints'],['lanterns','bridge-lanterns']]){
   const image=document.createElement('img');
   image.src='./art/workshop/workshop-'+file+'.webp';
   workshopArt[name]=image;
@@ -1398,7 +1425,7 @@ function workshopReady(){
   const {water,banks}=workshopArt;
   if(!imageReady(water)||!imageReady(banks))return null;
   const fitted=fitBanks(banks);
-  workshopLayers={water:seamlessWater(water),banks:fitted,shade:waterlineShade(fitted)};
+  workshopLayers={water:seamlessWater(water),banks:fitted,shade:waterlineShade(fitted),shore:measureShore(fitted),ivy:buildIvy(fitted)};
   return workshopLayers;
 }
 // The water plate does not wrap, so the tile is shortened by a band and that band of its
@@ -1454,10 +1481,10 @@ function fitBanks(image){
 // outline, blurred and cast from off-canvas so only the shadow lands; it is drawn under the
 // banks, so it shows only on the water. Built once, at board size.
 function waterlineShade(banks){
-  const out=document.createElement('canvas');out.width=width;out.height=height;
-  const paint=out.getContext('2d'),away=width*4;
-  paint.shadowColor='rgba(2,7,12,.9)';paint.shadowBlur=12;paint.shadowOffsetX=away;paint.shadowOffsetY=1.5;
-  paint.drawImage(banks,-away,0,width,height);
+  const scale=2,out=document.createElement('canvas');out.width=width*scale;out.height=height*scale;
+  const paint=out.getContext('2d'),away=width*4*scale;
+  paint.shadowColor='rgba(2,7,12,.9)';paint.shadowBlur=12*scale;paint.shadowOffsetX=away;paint.shadowOffsetY=1.5*scale;
+  paint.drawImage(banks,-away,0,width*scale,height*scale);
   return out;
 }
 // Lantern light on the Workshop's water: six reflection extracts cut from the approved
@@ -1465,7 +1492,7 @@ function waterlineShade(banks){
 // Each is drawn whole with its own sharp alpha, screen-blended on the water after the shore
 // shadow and under the banks, piers, rafts and gap markers, which hide what they cover. No
 // preparation pass, thickening or extra draws. Boxes are in board units and include each
-// sprite's transparent padding. Until the atlas loads, lanternReflection draws older streaks.
+// sprite's transparent padding.
 const workshopGlintSprites={
   bankUpper:[3,4,89,165],bankLower:[99,4,88,157],
   bridge0:[195,4,89,160],bridge1:[291,4,89,160],bridge2:[387,4,89,160],bridge3:[483,4,78,160],
@@ -1481,62 +1508,493 @@ const workshopGlints={
   // at bridgeY+28; the sprites' top padding tucks under it).
   bridgeTop:501,
   bridge:[
-    {sprite:'bridge0',width:50,height:90,alpha:.88},
-    {sprite:'bridge1',width:52,height:94,alpha:.82},
-    {sprite:'bridge2',width:55,height:86,alpha:.93},
-    {sprite:'bridge1',width:48,height:84,alpha:.85,flip:true},
-    {sprite:'bridge3',width:46,height:96,alpha:.8},
+    {sprite:'bridge0',width:56,height:102,alpha:.93},
+    {sprite:'bridge1',width:58,height:112,alpha:.9},
+    {sprite:'bridge2',width:54,height:96,alpha:.95},
+    {sprite:'bridge3',width:60,height:107,alpha:.91},
   ],
 };
 const glintsReady=()=>Boolean(workshopLayers)&&imageReady(workshopArt.glints);
-function drawGlintSprite({sprite,x,y,width,height,alpha,flip=false}){
+function drawGlintSprite({sprite,x,y,width,height,alpha}){
   if(alpha<=0)return;
   const [sx,sy,sw,sh]=workshopGlintSprites[sprite];
-  ctx.save();ctx.globalCompositeOperation='screen';ctx.globalAlpha=Math.min(1,alpha);
-  ctx.translate(x,y);if(flip)ctx.scale(-1,1);
-  ctx.drawImage(workshopArt.glints,sx,sy,sw,sh,-width/2,0,width,height);
+  ctx.save();
+  // The atlas carries its own color and alpha. Keeping the warm cores out of the
+  // additive light pass avoids blending them toward the water's cool highlights.
+  ctx.globalCompositeOperation='source-over';
+  if(reducedMotion){
+    ctx.globalAlpha=alpha;
+    ctx.drawImage(workshopArt.glints,sx,sy,sw,sh,x-width/2,y,width,height);
+    ctx.restore();
+    return;
+  }
+  // The ripples move with the scrolling canal texture. The reflection stays
+  // under the lamp while small portions of it stretch, travel and catch light.
+  const flow=elapsed*level.current.y*canalFlow;
+  const bands=16,sourceBand=sh/bands,destBand=height/bands;
+  for(let i=0;i<bands;i++){
+    const depth=(i+.5)/bands;
+    const worldY=y+depth*height;
+    const crest=(worldY-flow)*.26+x*.073;
+    const cross=(worldY-flow*.72)*.14-x*.051;
+    const offset=(Math.sin(crest)+.45*Math.sin(cross))*(.78+depth*1.25);
+    const scaledWidth=width*(1+.24*Math.sin(crest+.8)+.10*Math.sin(cross));
+    const brightnessWave=.69+.24*Math.sin(crest+1.1)+.07*Math.sin(cross);
+    ctx.globalAlpha=alpha*brightnessWave;
+    ctx.drawImage(workshopArt.glints,sx,sy+i*sourceBand,sw,sourceBand,
+      x+offset-scaledWidth/2,y+i*destBand,scaledWidth,destBand);
+  }
+  // Short highlights ride individual crests. Each goes dark before wrapping.
+  // Stable phases keep the ripples continuous across frames and replays.
+  for(let i=0;i<36;i++){
+    const seed=i*2.39996+x*.17;
+    const phase=(flow*(.033+.009*Math.sin(seed))+.5+.5*Math.sin(seed*4.7))%1;
+    const depth=(i+.5)/36;
+    const d=depth+(phase-.5)*.18;
+    if(d<=0||d>=1)continue;
+    const pulse=Math.sin(Math.PI*phase)**2;
+    const side=Math.sin(seed*2.7);
+    const px=x+side*width*(.13+.12*d)+2*Math.sin(seed+phase*4);
+    const py=y+d*height;
+    const span=(1.2+5*pulse)*(1-.55*Math.abs(side));
+    ctx.globalAlpha=alpha*pulse*Math.min(1,d*22)*(1-d)**.8;
+    ctx.fillStyle=i%3?'#ffac36':'#ffdf83';
+    ctx.fillRect(px-span/2,py,span,.65+.6*pulse);
+    ctx.fillRect(px+span*.65,py+.95,1.15,.65);
+  }
   ctx.restore();
 }
 function drawWorkshopGlints(){
   if(!glintsReady())return;
-  for(const piece of workshopGlints.bank)drawGlintSprite(piece);
-  if(outcome!=='won'||level.payoff!=='workshop')return;
+  const won=outcome==='won'&&level.payoff==='workshop';
+  const walker=won?lanternWalker():0;
+  const firstBridgeLight=won?lanternLevel(workshopBridgeLanterns[0],walker):0;
+  for(const piece of workshopGlints.bank){
+    // The first bridge light overlaps the downstream bank reflection.
+    const strength=piece.sprite==='bankLower'?1-.7*firstBridgeLight:1;
+    drawGlintSprite({...piece,alpha:piece.alpha*strength*(1+.03*flicker(0,.8))});
+  }
+  if(!won)return;
   // Each lamp's reflection comes up with its own light (lanternLevel: 1 at once under reduced motion).
-  const walker=lanternWalker();
-  bridgeLanterns.forEach((x,i)=>{
+  workshopBridgeLanterns.forEach((x,i)=>{
     const glint=workshopGlints.bridge[i];
-    drawGlintSprite({...glint,x,y:workshopGlints.bridgeTop,alpha:glint.alpha*lanternLevel(i,walker)});
+    drawGlintSprite({...glint,x,y:workshopGlints.bridgeTop,alpha:glint.alpha*lanternLevel(x,walker)*(1+.06*flicker(i+1))});
   });
 }
 // A parallelogram with upright sides (a painted door or window seen at an angle).
 function skewedPath(shape){
-  const x=onHouse(shape.x,shape.y);
+  const x=shape.flat?shape.x:onHouse(shape.x,shape.y);
   ctx.beginPath();ctx.moveTo(x,shape.y);ctx.lineTo(x+shape.w,shape.y+shape.w*shape.skew);
   ctx.lineTo(x+shape.w,shape.y+shape.w*shape.skew+shape.h);ctx.lineTo(x,shape.y+shape.h);ctx.closePath();
 }
-// The bank lantern is painted lit; this adds its light on the stones and pier.
-function drawBankLanternGlow(){
-  const {x,y}=bankLantern;
-  ctx.save();ctx.globalCompositeOperation='lighter';
-  const glow=ctx.createRadialGradient(x,y,1,x,y,58);
-  glow.addColorStop(0,'#ffcf7a90');glow.addColorStop(.2,'#ffb45e38');glow.addColorStop(1,'#ffb45e00');
-  circle(x,y,58,glow);ctx.restore();
+// Light that falls on the painted banks only (never on the water): `paint` draws the light in
+// board units around (cx,cy), it is cut to the banks' own alpha, then laid over the art with
+// `mode`. 'soft-light' keeps the stone and wood texture under it; 'lighter' only adds a trace.
+const lightScratch={};
+let bakeryLayers=null;
+const activeBanks=()=>workshopLayers?.banks??bakeryLayers?.banks;
+function lightOnBanks(key,cx,cy,r,paint,mode,alpha){
+  const bank=activeBanks();if(!bank||alpha<=0)return;
+  const k=bank.width/width,s=2,size=Math.ceil(r*2),px=size*s;
+  const cv=lightScratch[key]||(lightScratch[key]=document.createElement('canvas'));
+  if(cv.width!==px){cv.width=px;cv.height=px;}
+  const c=cv.getContext('2d');c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='source-over';c.clearRect(0,0,px,px);
+  c.setTransform(s,0,0,s,-(cx-r)*s,-(cy-r)*s);
+  paint(c);
+  c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='destination-in';
+  c.drawImage(bank,(cx-r)*k,(cy-r)*k,size*k,size*k,0,0,px,px);
+  ctx.save();ctx.globalCompositeOperation=mode;ctx.globalAlpha=alpha;ctx.drawImage(cv,cx-r,cy-r,size,size);ctx.restore();
 }
-// On the win the workshop window warms up with the door (restored, 0..1).
-function drawWorkshopWindow(lit){
-  if(lit<=0)return;
-  ctx.save();skewedPath(workshopWindow);ctx.clip();
-  ctx.globalCompositeOperation='screen';ctx.globalAlpha=lit*.9;
-  const x=onHouse(workshopWindow.x,workshopWindow.y);
-  const glass=ctx.createLinearGradient(0,workshopWindow.y,0,workshopWindow.y+workshopWindow.h+12);
-  glass.addColorStop(0,'#ffd88a');glass.addColorStop(1,'#e48a3c');
-  ctx.fillStyle=glass;ctx.fillRect(x,workshopWindow.y,workshopWindow.w,workshopWindow.h+14);
+// The bank lantern is painted lit, and the art's own glow is hot and wide. This tames it:
+// the glass is taken down from white to deep gold with one small bright flame inside, the
+// metal around it is shaded so it reads as a dark housing, the painted halo on the wall is
+// pulled back, and a soft, textured warmth is laid on the stones only.
+function drawBankLanternGlow(){
+  const {x,y}=bankLantern,fl=flicker(2,.7);
+  const gx=x+.6,gy=y-1;                                   // the glass, measured on the art
+  ctx.save();
+  // 1 the painted halo, pulled back (wall and stone only; ring leaves the glass alone)
+  lightOnBanks('lan-dim',gx,gy,40,c=>{
+    const g=c.createRadialGradient(gx,gy,6,gx,gy,38);
+    g.addColorStop(0,'#150b0500');g.addColorStop(.25,'#150b0555');g.addColorStop(.6,'#150b0530');g.addColorStop(1,'#150b0500');
+    c.fillStyle=g;c.fillRect(gx-40,gy-40,80,80);
+  },'source-over',.8);
+  // 2 the glass: white-hot to deep gold, brightest at one small flame
+  const glass=ctx.createRadialGradient(gx,gy+1,0,gx,gy,10);
+  glass.addColorStop(0,'#c8701e8c');glass.addColorStop(.55,'#b25a1a66');glass.addColorStop(1,'#a0481400');
+  ctx.fillStyle=glass;ctx.beginPath();ctx.ellipse(gx,gy,10,13,0,0,Math.PI*2);ctx.fill();
+  ctx.globalCompositeOperation='lighter';
+  const flame=ctx.createRadialGradient(gx,gy+1.5,0,gx,gy+1.5,4.4*(1+.05*fl));
+  flame.addColorStop(0,'#ffcf7a99');flame.addColorStop(.5,'#ffa04a40');flame.addColorStop(1,'#ff903000');
+  ctx.fillStyle=flame;ctx.beginPath();ctx.ellipse(gx,gy+1.5,4.4,6.4,0,0,Math.PI*2);ctx.fill();
   ctx.restore();
-  ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=lit;
-  const cx=x+workshopWindow.w/2,cy=workshopWindow.y+workshopWindow.h/2+6;
-  const glow=ctx.createRadialGradient(cx,cy,2,cx,cy,40);
-  glow.addColorStop(0,'#ffc46e60');glow.addColorStop(1,'#ffc46e00');
-  circle(cx,cy,40,glow);ctx.restore();
+  // 3 soft warmth on the wall and paving: it keeps their texture and dies away with distance
+  const wash=(c,r)=>{const g=c.createRadialGradient(gx+3,gy+3,2,gx+3,gy+3,r);
+    g.addColorStop(0,'#ffbe6af0');g.addColorStop(.35,'#ffa44e90');g.addColorStop(.7,'#ff903c28');g.addColorStop(1,'#ff903c00');
+    c.fillStyle=g;c.fillRect(gx-r,gy-r,r*2+8,r*2+8);};
+  lightOnBanks('lan-wall',gx+3,gy+3,46,c=>wash(c,44),'soft-light',.85*(1+.04*fl));
+  lightOnBanks('lan-add',gx+3,gy+3,30,c=>wash(c,28),'lighter',.1*(1+.05*fl));
+}
+// --- Workshop awakening ---------------------------------------------------------
+// Once the carpenter steps through the door (entered) the workshop comes to life: the
+// window warms (awake, 0..1), light spreads over the pavement, a shadow now and then
+// crosses the glass and the chimney starts to smoke. All of it keeps running after the
+// panel. Reduced motion shows the finished state, still.
+function awakenWorkshop(dt){
+  if(entered>=.8)awake=Math.min(1,awake+dt/1.1);
+  if(awake>=.35&&smokeStart==null)smokeStart=elapsed;
+  // Sound for the same moments: the shutters, then the warm resolution as the window lights,
+  // then (once it is fully lit) the far-off woodwork, which carries on under the panel.
+  if(entered>=.8&&!reopened){reopened=true;fx('reopen');}
+  if(awake>=.35&&!cueHeard){cueHeard=true;fx('restored');}
+  if(awake>=1&&!workshopHeard){workshopHeard=true;if(level.payoff==='workshop')fx('workshop',true);}
+}
+// A slow, uneven flicker in -1..1 from three unrelated rates, so it never reads as a pulse.
+const flicker=(seed,rate=1)=>reducedMotion?0:
+  .5*Math.sin(elapsed*3.1*rate+seed*1.7)+.3*Math.sin(elapsed*7.3*rate+seed*4.2)+.2*Math.sin(elapsed*11.9*rate+seed*.9);
+const unit=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x);};
+// The lit window: a room with a lamp inside it, seen through old glass. Warmest near the lamp
+// (up and left of centre), falling to dark edges and corners, panes that burn a little
+// unevenly, a faint cool reflection on the glass and the frame's own bars drawn back over
+// the light so the glazing stays legible. Light spills softly onto the wall around it.
+function drawWorkshopWindow(lit){drawLitWindow(workshopWindow,lit,'win');}
+function drawLitWindow(w,lit,key){
+  if(lit<=0)return;
+  const a=Math.min(1,ease(lit)),x0=w.flat?w.x:onHouse(w.x,w.y),W=w.w,H=w.h;
+  ctx.save();skewedPath(w);ctx.clip();
+  ctx.translate(x0,w.y);ctx.transform(1,w.skew,0,1,0,0);
+  ctx.globalAlpha=a;
+  const room=ctx.createRadialGradient(W*.4,H*.36,1,W*.5,H*.5,H*.74);
+  room.addColorStop(0,'#f1bd72');room.addColorStop(.3,'#cf8a42');room.addColorStop(.68,'#7a3f1c');room.addColorStop(1,'#2a1307');
+  ctx.fillStyle=room;ctx.fillRect(0,0,W,H);
+  // The room: a ceiling beam, a shelf with a few jars, the hanging lamp's bright patch.
+  ctx.globalAlpha=a*.5;ctx.fillStyle='#2a1307';ctx.fillRect(0,0,W,H*.1);
+  ctx.globalAlpha=a*.34;ctx.fillRect(0,H*.6,W,1.1);
+  ctx.globalAlpha=a*.2;
+  [[.14,.05],[.3,.07],[.62,.045],[.8,.06]].forEach(([u,hh])=>ctx.fillRect(W*u,H*.6-H*hh,W*.07,H*hh));
+  ctx.globalAlpha=a*.5;
+  const lamp=ctx.createRadialGradient(W*.4,H*.3,0,W*.4,H*.3,H*.2);
+  lamp.addColorStop(0,'#ffe1a0');lamp.addColorStop(1,'#ffe1a000');
+  ctx.fillStyle=lamp;ctx.fillRect(0,0,W,H*.6);
+  // Panes burn unevenly (2 columns by 3 rows), never in step with a pulse.
+  for(let r=0;r<3;r++)for(let c=0;c<2;c++){
+    const i=r*2+c,live=reducedMotion?0:.035*Math.sin(elapsed*(.7+i*.23)+i*2.1);
+    ctx.globalAlpha=a*Math.max(0,.1+unit(i+21)*.16+live);ctx.fillStyle='#1c0d05';
+    ctx.fillRect(c*W/2,r*H/3,W/2,H/3);
+  }
+  // Someone moves about inside: a soft dark shape crosses the glass every few seconds.
+  if(!reducedMotion&&lit>=1){
+    const period=7.5,since=elapsed-awakeSince(),cycle=Math.floor(since/period),t=(since/period-cycle)*period;
+    if(cycle>=0&&unit(cycle+3)>.35&&t<2.6){
+      const u=t/2.6,dir=unit(cycle+9)>.5?1:-1,px=W*(dir>0?mix(-.15,1.15,u):mix(1.15,-.15,u));
+      ctx.globalAlpha=.3*Math.sin(Math.PI*u)**.7;ctx.fillStyle='#24110a';
+      ctx.beginPath();ctx.ellipse(px,H*.46,3.1,3.7,0,0,Math.PI*2);ctx.fill();
+      ctx.beginPath();ctx.ellipse(px,H*.74,5.8,9,0,0,Math.PI*2);ctx.fill();
+    }
+  }
+  // Old glass: two faint cool streaks of the evening sky, uneven and barely there.
+  ctx.globalAlpha=a*.09;ctx.fillStyle='#cfe4e6';
+  ctx.beginPath();ctx.moveTo(W*.1,0);ctx.lineTo(W*.3,0);ctx.lineTo(W*.05,H*.55);ctx.lineTo(0,H*.55);ctx.closePath();ctx.fill();
+  ctx.globalAlpha=a*.05;
+  ctx.beginPath();ctx.moveTo(W*.62,H*.4);ctx.lineTo(W*.7,H*.4);ctx.lineTo(W*.5,H);ctx.lineTo(W*.42,H);ctx.closePath();ctx.fill();
+  // Darker edges and corners, where the frame and the room's depth shade the glass.
+  ctx.globalAlpha=a;
+  const edge=(x1,y1,x2,y2,rect)=>{const g=ctx.createLinearGradient(x1,y1,x2,y2);g.addColorStop(0,'#1a0b0488');g.addColorStop(1,'#1a0b0400');ctx.fillStyle=g;ctx.fillRect(...rect);};
+  edge(0,0,2.6,0,[0,0,2.6,H]);edge(W,0,W-2.6,0,[W-2.6,0,2.6,H]);edge(0,0,0,3,[0,0,W,3]);edge(0,H,0,H-3.4,[0,H-3.4,W,3.4]);
+  // The frame's own bars, back over the light.
+  ctx.globalAlpha=a*.92;ctx.fillStyle='#2b180d';
+  ctx.fillRect(W/2-.7,0,1.4,H);ctx.fillRect(0,H/3-.6,W,1.2);ctx.fillRect(0,H*2/3-.6,W,1.2);
+  ctx.globalAlpha=a*.4;ctx.fillStyle='#b9814a';
+  ctx.fillRect(W/2+.7,0,.5,H);ctx.fillRect(0,H/3+.6,W,.5);ctx.fillRect(0,H*2/3+.6,W,.5);
+  ctx.restore();
+  // Warmth on the wall, shutter and sill around it: textured, wall only.
+  const cx=x0+W/2,cy=w.y+H/2+w.skew*W/2+3,live=1+.03*flicker(9,.6);
+  const spill=(c,r)=>{const g=c.createRadialGradient(cx,cy,3,cx,cy,r);
+    g.addColorStop(0,'#ffbe6ac0');g.addColorStop(.45,'#ffa44e70');g.addColorStop(1,'#ff903c00');
+    c.fillStyle=g;c.fillRect(cx-r,cy-r,r*2,r*2);};
+  lightOnBanks(key+'-wall',cx,cy+6,42,c=>spill(c,40),'soft-light',1*a*live);
+  lightOnBanks(key+'-add',cx,cy+6,26,c=>spill(c,24),'lighter',.1*a*live);
+}
+// When the window finished waking (for the passing shadow's schedule).
+const awakeSince=()=>smokeStart??elapsed;
+// --- Shore, foliage and atmosphere (Workshop) -------------------------------------
+// Everything here is drawn from the existing art or from the clock: nothing changes the
+// water physics or the board geometry. Reduced motion freezes it all.
+const flowSpeed=()=>level.current.y*canalFlow;              // board px/s, the water texture's own drift
+// Where the banks meet the water, per board row, read once from the banks' own alpha.
+function measureShore(banks){
+  const w=banks.width,h=banks.height,mid=Math.floor(w/2),k=w/width;
+  let data;
+  try{data=banks.getContext('2d').getImageData(0,0,w,h).data;}catch{return null;}
+  const left=new Float32Array(height),right=new Float32Array(height);
+  for(let y=0;y<height;y++){
+    const row=Math.min(h-1,Math.round(y*h/height))*w*4;
+    let a=mid;while(a>0&&data[row+a*4+3]<140)a--;
+    let b=mid;while(b<w-1&&data[row+b*4+3]<140)b++;
+    left[y]=a/k;right[y]=b/k;
+  }
+  for(const edge of [left,right])for(let pass=0;pass<2;pass++){
+    const copy=edge.slice();
+    for(let y=0;y<height;y++){let sum=0,n=0;for(let d=-5;d<=5;d++){const i=y+d;if(i>=0&&i<height){sum+=copy[i];n++;}}edge[y]=sum/n;}
+  }
+  // Stones and corners that stand out from the wall's line: the water breaks around them.
+  const stones=(edge,sign,side)=>{
+    const found=[];
+    for(let y=16;y<height-16;y++){
+      let mean=0;for(let d=-16;d<=16;d+=4)mean+=sign*edge[y+d];mean/=9;
+      const prominence=sign*edge[y]-mean;
+      if(prominence>.55&&sign*edge[y]>=sign*edge[y-1]&&sign*edge[y]>=sign*edge[y+1]){
+        const last=found.at(-1);
+        if(last&&y-last.y<30){if(prominence>last.prominence)found[found.length-1]={y,x:edge[y],side,sign,prominence};}
+        else found.push({y,x:edge[y],side,sign,prominence});
+      }
+    }
+    return found;
+  };
+  return {left,right,stones:[...stones(left,1,0),...stones(right,-1,1)]};
+}
+// Soft broken ripples lying along the stone walls and drifting downstream with the current,
+// each fading in and out in place (so nothing has a boundary), plus a small, occasional
+// disturbance below stones that stand out from the wall. Built from one soft pale blob, so
+// there are no hard outlines.
+let softBlob=null;
+function blob(){
+  if(softBlob)return softBlob;
+  softBlob=document.createElement('canvas');softBlob.width=32;softBlob.height=64;
+  const g=softBlob.getContext('2d'),grad=g.createRadialGradient(16,32,0,16,32,30);
+  grad.addColorStop(0,'rgba(222,244,240,.95)');grad.addColorStop(.45,'rgba(200,236,232,.4)');grad.addColorStop(1,'rgba(200,236,232,0)');
+  g.save();g.translate(16,32);g.scale(.52,1);g.translate(-16,-32);g.fillStyle=grad;g.fillRect(-20,0,72,64);g.restore();
+  return softBlob;
+}
+function drawShoreWater(shore){
+  if(!shore)return;
+  const t=reducedMotion?0:elapsed,drift=flowSpeed()*.6,sprite=blob();
+  ctx.save();
+  for(const side of [0,1]){
+    const edge=side?shore.right:shore.left,sign=side?-1:1;
+    for(let i=0;i<26;i++){
+      const seed=i*7.13+side*91.7,period=7+unit(seed)*7,phase=t/period+unit(seed+1);
+      const cycle=Math.floor(phase),life=phase-cycle,env=Math.sin(Math.PI*life)**2;
+      if(env<.02)continue;
+      const span=height+80,length=12+unit(seed+cycle*3+2)*24,parts=3+Math.floor(unit(seed+cycle+6)*3);
+      const y0=((unit(seed+3)*span+drift*t)%span)-40;
+      const offset=1+unit(seed+cycle*5+4)*4.5,body=2+unit(seed+cycle+5)*1.8;
+      for(let j=0;j<parts;j++){
+        const u=j/(parts-1),y=y0+length*u,row=Math.max(0,Math.min(height-1,Math.round(y)));
+        const x=edge[row]+sign*(offset+.7*Math.sin(y*.19+t*.7+seed)+u*1.2);
+        const taper=Math.sin(Math.PI*(.15+.7*u)),h=3+4*taper;
+        ctx.globalAlpha=.62*env*taper*(.7+.3*Math.sin(t*1.1+seed*2+j));
+        ctx.drawImage(sprite,x-body,y-h,body*2,h*2);
+      }
+    }
+  }
+  for(const stone of shore.stones){
+    const seed=stone.y*.37+stone.side*13,period=5.5+unit(seed)*4,phase=t/period+unit(seed+1);
+    const cycle=Math.floor(phase),life=phase-cycle;
+    if(unit(seed+cycle*1.7+2)<.4)continue;                 // not every pass
+    const env=Math.sin(Math.PI*life)**1.5,sign=stone.sign;
+    const x=stone.x+sign*1.6,y=stone.y+life*drift*period*.3;
+    ctx.globalAlpha=.3*env;
+    ctx.drawImage(sprite,x-3.2,y-6,6.4,12);                // the water piling at the stone
+    const reach=8+8*unit(seed+3);
+    for(const out of [.3,.7]){                             // and closing again downstream
+      for(let j=1;j<=3;j++){
+        ctx.globalAlpha=.22*env*(1-j/4);
+        const bx=x+sign*(1+out*j*reach*.22),by=y+3+j*reach*.28;
+        ctx.drawImage(sprite,bx-1.2,by-3,2.4,6);
+      }
+    }
+  }
+  ctx.restore();
+}
+// Ivy and shrubs, isolated from the banks by colour inside hand-marked areas (board units),
+// so stone, roofs and wood are never touched. A second copy of just those leaves is drawn
+// over the still art, each band of rows swaying a little differently, more toward the loose
+// ends than the roots.
+const ivyAreas=[
+  {x0:42,y0:0,x1:86,y1:112,amp:1.15},{x0:2,y0:128,x1:46,y1:206,amp:.8},{x0:0,y0:268,x1:28,y1:460,amp:.95},
+  {x0:22,y0:540,x1:66,y1:600,amp:1.1},{x0:380,y0:0,x1:420,y1:60,amp:1.1},{x0:420,y0:500,x1:470,y1:550,amp:1.2}
+];
+function buildIvy(banks,areas=ivyAreas){
+  const w=banks.width,h=banks.height,k=w/width;
+  let source;
+  try{source=banks.getContext('2d').getImageData(0,0,w,h).data;}catch{return null;}
+  const out=document.createElement('canvas');out.width=w;out.height=h;
+  const paint=out.getContext('2d'),image=paint.createImageData(w,h),d=image.data;
+  for(const area of areas){
+    for(let y=Math.floor(area.y0*k);y<Math.min(h,Math.ceil(area.y1*k));y++){
+      for(let x=Math.floor(area.x0*k);x<Math.min(w,Math.ceil(area.x1*k));x++){
+        const i=(y*w+x)*4,r=source[i],g=source[i+1],b=source[i+2];
+        if(source[i+3]<200)continue;
+        const high=Math.max(r,g,b),low=Math.min(r,g,b);
+        if(high<45)continue;
+        const saturation=(high-low)/high;
+        if(saturation<.22||g<b*1.05||g<r*.9)continue;      // leaves only: not stone, wood or lamplight
+        d[i]=r;d[i+1]=g;d[i+2]=b;d[i+3]=Math.min(255,(saturation-.18)*6*255);
+      }
+    }
+  }
+  paint.putImageData(image,0,0);
+  return {canvas:out,k,areas};
+}
+function drawIvy(ivy){
+  if(!ivy||reducedMotion)return;
+  const k=ivy.k,band=10,areas=ivy.areas;
+  ctx.save();
+  ctx.imageSmoothingQuality='high';ctx.globalAlpha=.85;
+  areas.forEach((area,n)=>{
+    const x0=Math.floor(area.x0*k),sw=Math.ceil((area.x1-area.x0)*k);
+    for(let y=Math.floor(area.y0*k);y<area.y1*k;y+=band){
+      const loose=.3+.7*(y/k-area.y0)/(area.y1-area.y0);
+      const phase=elapsed*(1.05+.16*n)+y*.021+n*2.1;
+      const sway=area.amp*loose*(Math.sin(phase)+.4*Math.sin(phase*2.3+1.7))*(.75+.25*Math.sin(elapsed*.31+n));
+      const lift=.35*loose*Math.sin(phase*.8+n);
+      ctx.drawImage(ivy.canvas,x0,y,sw,band,(x0+sway)/k,(y+lift)/k,sw/k,band/k);
+    }
+  });
+  ctx.restore();
+}
+// Soft mist: drifting, fading in and out in place, over the quiet upper river and the water
+// below the bridge, never over the middle of the board where the rafts work.
+const mistSprites=[];
+function mistSprite(i,tone='cool'){
+  const key=tone+i;
+  if(mistSprites[key])return mistSprites[key];
+  const w=96,h=128,c=document.createElement('canvas');c.width=w;c.height=h;
+  const g=c.getContext('2d'),image=g.createImageData(w,h);
+  let seed=101+i*57;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
+  const grid=[];for(let k=0;k<100;k++)grid.push(rnd());
+  const noise=(x,y,cells)=>{
+    const gx=x/w*cells,gy=y/h*cells,ix=Math.floor(gx),iy=Math.floor(gy),fx=gx-ix,fy=gy-iy;
+    const at=(a,b)=>grid[((iy+b)%10)*10+(ix+a)%10],sx=fx*fx*(3-2*fx),sy=fy*fy*(3-2*fy);
+    return mix(mix(at(0,0),at(1,0),sx),mix(at(0,1),at(1,1),sx),sy);
+  };
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const dx=(x-w/2)/(w/2),dy=(y-h/2)/(h/2),fall=Math.max(0,1-Math.hypot(dx,dy*.95));
+    const a=fall**1.6*(.25+.55*noise(x,y,4)+.35*noise(x+9,y+5,8));
+    const k=(y*w+x)*4;const rgb=tone==='warm'?[236,204,188]:[170,198,204];image.data[k]=rgb[0];image.data[k+1]=rgb[1];image.data[k+2]=rgb[2];image.data[k+3]=Math.min(255,a*255);
+  }
+  g.putImageData(image,0,0);mistSprites[key]=c;return c;
+}
+const mistBands=[{y0:6,y1:190,count:5,alpha:.1},{y0:512,y1:600,count:3,alpha:.08}];
+function drawMist(tone='cool'){
+  const t=reducedMotion?0:elapsed,vy=flowSpeed()*.5;
+  ctx.save();
+  mistBands.forEach((band,b)=>{
+    for(let i=0;i<band.count;i++){
+      const seed=b*40+i*9.7,period=38+unit(seed)*34,phase=t/period+unit(seed+1);
+      const cycle=Math.floor(phase),life=phase-cycle,cs=seed+cycle*3.3;
+      const env=Math.sin(Math.PI*life)**2;
+      if(env<.02)continue;
+      const w=120+unit(cs+2)*110,h=w*(.75+unit(cs+3)*.5);
+      const x=110+unit(cs+4)*160+Math.sin(t*.07+seed)*14;
+      const y=band.y0+unit(cs+5)*(band.y1-band.y0)+vy*life*period*.35-h/2;
+      ctx.globalAlpha=band.alpha*env;
+      ctx.drawImage(mistSprite((i+b*3+cycle)%4,tone),x-w/2,y,w,h);
+    }
+  });
+  ctx.restore();
+}
+// Depth: the far river sits a little cooler and darker than the near water, a soft shadow
+// drifts across the surface, and the lanterns scatter a faint warm halo.
+function drawDepth(){
+  const t=reducedMotion?0:elapsed;
+  ctx.save();
+  const far=ctx.createLinearGradient(0,0,0,150);
+  far.addColorStop(0,'rgba(5,18,26,.2)');far.addColorStop(1,'rgba(5,18,26,0)');
+  ctx.fillStyle=far;ctx.fillRect(0,0,width,150);
+  const near=ctx.createLinearGradient(0,500,0,height);
+  near.addColorStop(0,'rgba(3,10,15,0)');near.addColorStop(1,'rgba(3,10,15,.2)');
+  ctx.fillStyle=near;ctx.fillRect(0,500,width,height-500);
+  for(const [n,size] of [[0,150],[1,110]]){
+    const x=60+((t*(3.2+n*1.4)+n*260)%(width+240))-120,y=120+n*250+Math.sin(t*.05+n*2)*40;
+    const cloud=ctx.createRadialGradient(x,y,0,x,y,size);
+    cloud.addColorStop(0,'rgba(3,12,18,.1)');cloud.addColorStop(1,'rgba(3,12,18,0)');
+    ctx.fillStyle=cloud;ctx.fillRect(x-size,y-size,size*2,size*2);
+  }
+  ctx.globalCompositeOperation='lighter';
+  const halo=(x,y,radius,alpha)=>{
+    const g=ctx.createRadialGradient(x,y,2,x,y,radius);
+    g.addColorStop(0,'rgba(255,176,86,'+alpha+')');g.addColorStop(1,'rgba(255,176,86,0)');
+    ctx.fillStyle=g;ctx.fillRect(x-radius,y-radius,radius*2,radius*2);
+  };
+  halo(bankLantern.x+4,bankLantern.y,105,.09*(1+.06*flicker(2,.7)));
+  if(outcome==='won'){
+    const walker=lanternWalker();
+    workshopBridgeLanterns.forEach((x,i)=>{
+      const lit=lanternLevel(x,walker);
+      if(lit>0)halo(x,bridgeY-15,62,.1*lit*(1+.06*flicker(i+4,.8)));
+    });
+  }
+  ctx.restore();
+}
+// Chimney smoke: soft wisps, each with its own start, drift, spread and life, computed from
+// the clock so nothing is stored. The chimney's opening is at the upper right of the roof;
+// the wind carries the plume left over the river as it climbs and thins out.
+const smokeMouth={x:468.5,y:20};
+const smokeSprites=[];
+// Eight different puffs (two layers of value noise, warped), so no shape repeats in view.
+function smokeSprite(i){
+  if(smokeSprites[i])return smokeSprites[i];
+  const size=64,c=document.createElement('canvas');c.width=c.height=size;
+  const g=c.getContext('2d'),data=g.createImageData(size,size);
+  let seed=17+i*31;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
+  const grid=[];for(let k=0;k<100;k++)grid.push(rnd());
+  const value=(x,y,cells)=>{
+    const gx=x/size*cells,gy=y/size*cells,ix=Math.floor(gx),iy=Math.floor(gy),fx=gx-ix,fy=gy-iy;
+    const at=(a,b)=>grid[((iy+b)%10)*10+(ix+a)%10],sx=fx*fx*(3-2*fx),sy=fy*fy*(3-2*fy);
+    return mix(mix(at(0,0),at(1,0),sx),mix(at(0,1),at(1,1),sx),sy);
+  };
+  const lean=(rnd()-.5)*.5,stretch=.85+rnd()*.3;
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const wx=x+(value(x,y,5)-.5)*9,wy=y+(value(y+7,x,5)-.5)*9;
+    const dx=(wx-size/2)/(size/2),dy=(wy-size/2)/(size/2)+lean*dx,fall=Math.max(0,1-Math.hypot(dx*stretch,dy/stretch));
+    const a=Math.pow(fall,1.25)*(.3+.6*value(x,y,4)+.4*value(x+3,y+11,9));
+    const k=(y*size+x)*4;data.data[k]=150;data.data[k+1]=166;data.data[k+2]=180;data.data[k+3]=Math.min(255,a*255);
+  }
+  g.putImageData(data,0,0);smokeSprites[i]=c;return c;
+}
+// The plume leaves the chimney mouth, climbs only a few pixels (the board's top edge is close),
+// then the wind lays it over the river; each puff widens, thins and drifts on its own path.
+// Puffs fade out before they reach the top edge instead of being cut by it.
+function drawChimneySmoke(){
+  if(awake<=0)return;
+  const life=11,count=34,now=elapsed;
+  if(reducedMotion){
+    // A still, thin wisp.
+    ctx.save();
+    for(let i=0;i<7;i++){
+      const u=i/6,x=smokeMouth.x-u*34,y=smokeMouth.y-3-u*8,r=5+u*8;
+      ctx.globalAlpha=.16*(1-u*.7);ctx.drawImage(smokeSprite(i%8),x-r,y-r,r*2,r*2);
+    }
+    ctx.restore();return;
+  }
+  if(smokeStart==null)return;
+  const gust=1+.22*Math.sin(now*.21)+.12*Math.sin(now*.53+1);
+  ctx.save();
+  for(let i=0;i<count;i++){
+    const offset=i*life/count;
+    const cycle=Math.floor((now-offset)/life),age=(now-offset)-cycle*life;
+    const born=cycle*life+offset;
+    if(born<smokeStart)continue;
+    const strength=Math.min(1,(born-smokeStart)/3+.35);   // the first puffs are thinner
+    const u=age/life,seed=cycle*31+i;
+    const climb=(11+5*unit(seed+2))*(1-Math.exp(-age/2.6));
+    const wind=(7+5*unit(seed+1))*gust;
+    const x=smokeMouth.x-wind*age*(.35+.65*Math.min(1,age/3))
+      +Math.sin(age*.8+unit(seed+3)*6.28)*(.8+3.2*u)+Math.sin(age*.37+unit(seed+11)*6.28)*2.2*u+(unit(seed+4)-.5)*2;
+    const y=smokeMouth.y-climb+u*u*9*unit(seed+9)+Math.sin(age*.6+unit(seed+5)*6.28)*.9*u;
+    const r=3.5+12.5*Math.pow(u,.62)*(.75+.5*unit(seed+6));
+    const top=Math.max(0,Math.min(1,(y-r*.3)/(r*.9)));    // eased out before the board's top edge
+    const fade=Math.min(1,age/1.1)*Math.pow(1-u,1.5)*top;
+    if(fade<=.003)continue;
+    ctx.globalAlpha=.7*fade*strength;
+    const stretch=1.15+.5*u+(unit(seed+12)-.5)*.3;
+    ctx.save();ctx.translate(x,y);ctx.rotate((unit(seed+7)-.5)*.9-.35*u);
+    ctx.drawImage(smokeSprite(Math.floor(unit(seed+10)*8)),-r*stretch,-r*.9,r*2*stretch,r*1.8);
+    ctx.restore();
+  }
+  ctx.restore();
 }
 function drawLanternHead(x,y,lit,size=1){
   ctx.save();ctx.translate(x,y);ctx.scale(size,size);
@@ -1545,30 +2003,6 @@ function drawLanternHead(x,y,lit,size=1){
   rect(-3.1,-3.8,6.2,8.6,1,'#4b3d33');
   if(lit>0){ctx.globalAlpha=lit;rect(-3.1,-3.8,6.2,8.6,1,'#ffe0a0');circle(0,.6,1.8,'#fffbe8');ctx.globalAlpha=1;}
   line(0,-3.8,0,4.8,'#1b1716',.9);
-  ctx.restore();
-}
-// Lantern light on moving water: a column of short warm streaks under the light, broken
-// and shimmering (held still under reduced motion), over a faint warm wash.
-function lanternReflection(x,top,length,lit,seed){
-  if(lit<=0)return;
-  ctx.save();ctx.globalCompositeOperation='lighter';
-  ctx.save();ctx.translate(x,top+length*.35);ctx.scale(1,length/26);
-  const wash=ctx.createRadialGradient(0,0,0,0,0,16);
-  wash.addColorStop(0,'#ffb45e44');wash.addColorStop(1,'#ffb45e00');
-  ctx.globalAlpha=lit;circle(0,0,16,wash);ctx.restore();
-  const t=reducedMotion?0:elapsed,hash=k=>{const v=Math.sin(k*12.9898+seed*78.233)*43758.5453;return v-Math.floor(v);};
-  for(let y=top+2,k=0;y<top+length;k++){
-    const u=(y-top)/length,gap=hash(k)<.2;
-    const shimmer=3*Math.sin(t*2.4+k*1.7+seed*1.3)+(hash(k+9)-.5)*6;
-    const flicker=reducedMotion?.85:.6+.4*Math.sin(t*3.1+k*2.3+seed);
-    const half=(14-7*u)*(.4+.6*hash(k+3));
-    if(!gap){
-      ctx.globalAlpha=lit*(1-u*.8)*flicker;
-      ctx.fillStyle=hash(k+5)<.35?'#ff9d45':'#ffd27a';
-      ctx.beginPath();ctx.ellipse(x+shimmer,y,half,.75+hash(k+7)*.8,0,0,Math.PI*2);ctx.fill();
-    }
-    y+=2.2+hash(k+11)*4.4;
-  }
   ctx.restore();
 }
 const tile = document.createElement('canvas');
@@ -1616,14 +2050,23 @@ function drawWaterLayers(){
   drawContactWater();
   if(level.polished)drawWaterEffects();
   if(workshop){
-    ctx.drawImage(workshop.shade,0,0);
+    ctx.drawImage(workshop.shade,0,0,width,height);
     drawWorkshopGlints();
+    drawBridgeWater();drawRaftWater();
+    drawShoreWater(workshop.shore);
     ctx.drawImage(workshop.banks,0,0,width,height);
+    drawIvy(workshop.ivy);
     drawBankLanternGlow();
-    if(outcome==='won')drawWorkshopWindow(restored);
+    if(outcome==='won'){drawWorkshopWindow(awake);drawChimneySmoke();}
   }else if(imageReady(canalLeftArt)&&imageReady(canalRightArt)){
+    if(level.crafted){                       // water first, so the banks' own edge masks it
+      const layers=bakeryReady();
+      drawBakeryGlints();drawBridgeWater();drawRaftWater();
+      if(layers)drawShoreWater(layers.shore);
+    }
     ctx.drawImage(canalLeftArt,0,0,width,height);
     ctx.drawImage(canalRightArt,0,0,width,height);
+    if(level.crafted)drawIvy(bakeryLayers?.ivy);
   }else if(!flowing&&!imageReady(riverArt)){        // nothing painted: the drawn stand-in
     for(const flip of [false,true]){
       ctx.save();if(flip){ctx.translate(width,0);ctx.scale(-1,1);}
@@ -1664,6 +2107,10 @@ function drawFallbackBank(){
   }
 }
 function drawPier(edge){
+  if(crafted())return drawPierDusk(edge);
+  drawPierPlain(edge);
+}
+function drawPierPlain(edge){
   rect(6,470,edge-5,23,4,'#15242b9c');
   rect(6,469,edge-6,21,4,'#503727');
   const deck=ctx.createLinearGradient(0,466,0,486);
@@ -1682,15 +2129,16 @@ function drawWorld(){
   drawWaterLayers();
   for(const flip of [false,true]){
     ctx.save();if(flip){ctx.translate(width,0);ctx.scale(-1,1);}
-    drawPier(pierEdge());
+    pierFlipped=flip;drawPier(pierEdge());
     ctx.restore();
   }
   if(level.dusk){
-    // The piers sit in the dusk too; the bank lantern's glow then warms the left one.
+    // The piers sit in the dusk too.
     ctx.fillStyle='#0b1c2652';ctx.fillRect(0,463,width,28);
-    if(workshopLayers)drawBankLanternGlow();
+    if(workshopLayers){drawDepth();drawMist();}
     return;            // the Workshop's lights are its lanterns, window and door
   }
+  if(level.crafted){drawBakeryScene();return;}
   drawWorkshopLight();
   const lampOn=outcome==='won'&&(!level.tutorial||restored>0);
   if(lampOn){
@@ -1726,14 +2174,321 @@ function drawWorkshopLight(){
     ctx.restore();
   }
 }
+// --- Physical rendering helpers (reusable by every level) ------------------------------
+// Rendering only: nothing here reads or writes a raft's logical position, rotation, ropes or
+// docking state. A level opts in with its own flag (the Workshop: level.dusk, the Bakery: level.crafted); the plain
+// vector drawing is still used everywhere else.
+//   raftSprite(span)       a raft's painted art, once, at 2x: tinted for dusk, wet rim, shadow
+//   raftSway(raft,index)   buoyancy, drift roll and the settling after a rope lets go
+//   drawRaftWater()        bow swell, flank ripples and trailing wake from the raft's velocity
+//   drawBridgeWater()      lapping and downstream streaks around docked rafts
+//   ropeStrand(sample,…)   a twisted-fibre rope along any path; taut and slack differ
+//   drawPost / drawEye     brass-and-iron rope post and raft ring
+//   brassMarker, gapOutline, drawWaitTag   the antique-brass puzzle indicators
+//   drawPierDusk, drawBridgeFinish         wooden platforms and the finished bridge
+function crafted(){return Boolean(level?.dusk||level?.crafted);}
+const brass={light:'#e3c887',mid:'#b38e4c',dark:'#6d5230'};
+const ivory='#efe3c6';
+const serifFont='"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif';
+const markerTone=color=>crafted()?({'#ffd27f':'#d9b76f','#9fe6d6':'#86c3b8'}[color]??color):color;
+const raftSprites={};
+const toneTint={dusk:'rgba(34,60,76,.17)',dawn:'rgba(120,78,58,.1)'};
+function raftSprite(span){
+  const tone=level.tone||'dusk',key=span+'|'+tone;
+  if(raftSprites[key])return raftSprites[key];
+  const art=workshopArt.raft,S=2,w=(span+1)*2,h=56,pad=14;
+  const canvasOf=(cw,ch)=>{const c=document.createElement('canvas');c.width=Math.ceil(cw*S);c.height=Math.ceil(ch*S);return c;};
+  // The art's own silhouette, blurred, in device pixels (shadow offsets are not scaled).
+  const silhouette=blur=>{
+    const c=canvasOf(w+2*pad,h+2*pad),g=c.getContext('2d'),away=c.width*2;
+    g.shadowColor='#000';g.shadowBlur=blur*S;g.shadowOffsetX=away;
+    g.drawImage(art,55,133,2063,462,pad*S-away,pad*S,w*S,h*S);
+    return c;
+  };
+  const body=canvasOf(w,h),g=body.getContext('2d');
+  g.imageSmoothingQuality='high';
+  g.drawImage(art,55,133,2063,462,0,0,w*S,h*S);
+  g.globalCompositeOperation='source-atop';
+  g.fillStyle=toneTint[tone];g.fillRect(0,0,body.width,body.height);          // the scene's light
+  const rim=canvasOf(w,h),r=rim.getContext('2d');                                   // wet, dark edge
+  r.fillStyle='rgb(5,38,46)';r.fillRect(0,0,rim.width,rim.height);
+  r.globalCompositeOperation='destination-out';r.drawImage(silhouette(5),-pad*S,-pad*S);
+  g.globalAlpha=.62;g.drawImage(rim,0,0);g.globalAlpha=1;
+  const shadow=silhouette(6),sg=shadow.getContext('2d');
+  sg.globalCompositeOperation='source-in';sg.fillStyle='rgb(2,13,19)';sg.fillRect(0,0,shadow.width,shadow.height);
+  const reflection=canvasOf(w,h),rg=reflection.getContext('2d');
+  rg.drawImage(body,0,0);rg.globalCompositeOperation='source-atop';rg.fillStyle='rgba(6,34,42,.55)';rg.fillRect(0,0,reflection.width,reflection.height);
+  return raftSprites[key]={body,shadow,reflection,w,h,pad};
+}
+// How the raft sits on the water, as a drawing offset only. Idle buoyancy; roll and heave while
+// it drifts; a damped wobble after one of its ropes is cut; nearly still once docked.
+function raftSway(raft,index){
+  if(reducedMotion||!crafted())return {dy:0,rot:0};
+  const t=elapsed,seed=index*1.9+.7,docked=raft.phase==='docked'||raft.phase==='seating';
+  const sp=docked?0:Math.min(1,Math.hypot(raft.vx,raft.vy)/170),calm=docked?.15:1;
+  let dy=calm*(.7*Math.sin(t*1.5+seed)+.3*Math.sin(t*2.3+seed*2))+.5*sp*Math.sin(t*3.1+seed);
+  let rot=calm*.006*Math.sin(t*1.1+seed*1.3)+.014*sp*Math.sin(t*2.4+seed);
+  let last=-1e9;
+  for(const rope of ropes)if(rope.raft===index&&rope.cut&&rope.cutAt>last)last=rope.cutAt;
+  const since=t-last;
+  if(!docked&&since>=0&&since<2.5){rot+=.02*Math.exp(-since*2.6)*Math.sin(since*7);dy+=.8*Math.exp(-since*3)*Math.sin(since*9);}
+  return {dy,rot};
+}
+function blobAt(x,y,w,h,angle,alpha){
+  ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.globalAlpha=alpha;ctx.drawImage(blob(),-w/2,-h/2,w,h);ctx.restore();
+}
+// Water moved by a raft, from its actual velocity: a swell across the leading face, ripples
+// along both flanks that spread and fade, a soft wake behind. Drawn under the banks, so the
+// shore hides whatever reaches it. Silent when the raft is still.
+function drawRaftWater(){
+  if(reducedMotion)return;
+  const t=elapsed;
+  ctx.save();
+  rafts.forEach((raft,i)=>{
+    const speed=raft.phase==='docked'?0:Math.hypot(raft.vx,raft.vy),sp=Math.min(1,speed/170);
+    if(sp<.06)return;
+    const ux=raft.vx/speed,uy=raft.vy/speed,nx=-uy,ny=ux,ax=Math.cos(raft.rotation),ay=Math.sin(raft.rotation),hx=raft.halfWidth,hy=24;
+    const reach=Math.abs(ax*ux+ay*uy)*hx+Math.abs(-ay*ux+ax*uy)*hy;
+    const half=Math.abs(ax*nx+ay*ny)*hx+Math.abs(-ay*nx+ax*ny)*hy;
+    const lx=raft.x+ux*reach,ly=raft.y+uy*reach,angle=Math.atan2(-ux,uy);
+    for(let k=-3;k<=3;k++){                                  // the swell across the bow
+      const f=k/3,wob=1+.15*Math.sin(t*3+k+i);
+      blobAt(lx+nx*f*half*.85+ux*3,ly+ny*f*half*.85+uy*3,9*wob,16*wob,angle,.3*sp*(1-.45*Math.abs(f)));
+    }
+    for(const side of [-1,1])for(let j=0;j<7;j++){          // the flanks, spreading and fading
+      const u=j/6,back=u*(20+36*sp),out=half*(1-.08*u)+2+u*8;
+      blobAt(lx+nx*side*out-ux*back,ly+ny*side*out-uy*back,3+u*3,7+u*9,angle,.28*sp*(1-u)**1.2);
+    }
+    for(let j=1;j<=5;j++){                                   // and the quiet water behind
+      const u=j/5,back=reach+j*11*(.6+sp);
+      blobAt(raft.x-ux*back,raft.y-uy*back,half*(.45+.7*u),9+8*u,angle,.18*sp*(1-u));
+    }
+  });
+  ctx.restore();
+}
+// Docked rafts: a lap of water along the upstream edge and soft streaks slipping away
+// downstream under the deck, so the finished bridge sits in the current.
+function drawBridgeWater(){
+  if(reducedMotion)return;
+  const t=elapsed,speed=flowSpeed();
+  ctx.save();
+  rafts.forEach((raft,n)=>{
+    if(raft.phase!=='docked')return;
+    const left=raft.target-raft.halfWidth,span=raft.halfWidth*2;
+    for(let i=0;i<7;i++){
+      const x=left+span*(i+.5)/7+Math.sin(t*.8+i+n)*3;
+      blobAt(x,bridgeY-27,16,5,-Math.PI/2,.16+.07*Math.sin(t*1.7+i*1.3+n));
+    }
+    for(let i=0;i<6;i++){
+      const seed=i*3.1+n*7.7,cycle=26+unit(seed)*18,phase=(t*speed*.7/cycle+unit(seed+1))%1;
+      blobAt(left+10+unit(seed+2)*(span-20),bridgeY+28+phase*cycle,3.5,13,0,.2*Math.sin(Math.PI*phase));
+    }
+  });
+  ctx.restore();
+}
+// A twisted natural-fibre rope along any path, sample(u) -> {x,y,tx,ty} (tangent). Thickness is
+// fixed in board units, so it reads the same at every display size. A taut rope is slimmer,
+// lighter and tighter-twisted; a slack one is thicker, darker, looser and throws a faint shadow.
+function ropeStrand(sample,length,taut=true,alpha=1){
+  const w=taut?3.5:4.4,steps=16;
+  const path=offset=>{
+    ctx.beginPath();
+    for(let i=0;i<=steps;i++){const p=sample(i/steps);const x=p.x-p.ty*offset,y=p.y+p.tx*offset;i?ctx.lineTo(x,y):ctx.moveTo(x,y);}
+  };
+  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+  if(!taut){ctx.globalAlpha=.22*alpha;ctx.strokeStyle='#020d12';ctx.lineWidth=w+1;ctx.save();ctx.translate(0,3.5);path(0);ctx.stroke();ctx.restore();}
+  ctx.globalAlpha=.92*alpha;ctx.strokeStyle='#0b1e26';ctx.lineWidth=w+2.6;path(0);ctx.stroke();      // edge against the water
+  ctx.globalAlpha=alpha;ctx.strokeStyle=taut?'#d3ba8a':'#b59a6d';ctx.lineWidth=w;path(0);ctx.stroke();   // the fibre
+  const n=Math.max(2,Math.floor(length/(taut?3.4:4.8))),lean=taut?.95:.7;
+  ctx.globalAlpha=.62*alpha;ctx.strokeStyle=taut?'#6a4a34':'#54402f';ctx.lineWidth=.95;ctx.beginPath();   // the twist
+  for(let i=1;i<n;i++){
+    const p=sample(i/n),a=Math.atan2(p.ty,p.tx)+lean,h=w*.55;
+    ctx.moveTo(p.x-Math.cos(a)*h,p.y-Math.sin(a)*h);ctx.lineTo(p.x+Math.cos(a)*h,p.y+Math.sin(a)*h);
+  }
+  ctx.stroke();
+  ctx.globalAlpha=(taut?.5:.22)*alpha;ctx.strokeStyle='#f3e6c4';ctx.lineWidth=.9;path(-w*.24);ctx.stroke();   // light along one edge
+  ctx.restore();
+}
+const lineSample=(ax,ay,bx,by)=>{const dx=bx-ax,dy=by-ay,d=Math.max(1e-6,Math.hypot(dx,dy));return u=>({x:ax+dx*u,y:ay+dy*u,tx:dx/d,ty:dy/d});};
+const curveSample=(ax,ay,bx,by,cx,cy)=>u=>{
+  const tx=2*(1-u)*(bx-ax)+2*u*(cx-bx),ty=2*(1-u)*(by-ay)+2*u*(cy-by),d=Math.max(1e-6,Math.hypot(tx,ty));
+  return {x:(1-u)*(1-u)*ax+2*u*(1-u)*bx+u*u*cx,y:(1-u)*(1-u)*ay+2*u*(1-u)*by+u*u*cy,tx:tx/d,ty:ty/d};
+};
+// A rope's post on the bank: dark iron plate, brass rim, eye.
+function drawPost(x,y){
+  circle(x+1,y+2.2,8.6,'#041218b0');
+  const plate=ctx.createRadialGradient(x-2.2,y-2.6,.5,x,y,8);
+  plate.addColorStop(0,'#867558');plate.addColorStop(.55,'#4b4136');plate.addColorStop(1,'#292522');
+  circle(x,y,7.6,plate);
+  ctx.strokeStyle=brass.mid;ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(x,y,6.2,0,Math.PI*2);ctx.stroke();
+  circle(x,y,2.9,'#1b1816');circle(x-.8,y-1,1.1,brass.light);
+}
+// The ring where a rope is lashed to its raft.
+function drawEye(x,y){
+  circle(x+.6,y+1.4,5.8,'#04121899');
+  ctx.strokeStyle=brass.light;ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,3.5,0,Math.PI*2);ctx.stroke();
+  ctx.strokeStyle=brass.dark;ctx.lineWidth=.8;ctx.beginPath();ctx.arc(x,y,4.5,Math.PI*.15,Math.PI*.85);ctx.stroke();
+  circle(x,y,1.6,'#1b1816');
+}
+const ropeEnd=end=>{if(crafted())drawEye(end.x,end.y);else{circle(end.x,end.y,5,'#594742');circle(end.x,end.y,2.5,ropeColor);}};
+// The raft's number or letter: a small antique-brass medallion whose inner ring carries the
+// raft's colour, so the number is never the only cue.
+function brassMarker(x,y,label,color,alpha=1){
+  ctx.save();ctx.globalAlpha=alpha;
+  circle(x+.5,y+1.8,11.4,'#04121a99');
+  const rim=ctx.createLinearGradient(x-10,y-10,x+10,y+10);
+  rim.addColorStop(0,brass.light);rim.addColorStop(.5,brass.mid);rim.addColorStop(1,brass.dark);
+  circle(x,y,10.4,rim);circle(x,y,8.2,'#112126');
+  ctx.strokeStyle=markerTone(color);ctx.lineWidth=1.3;ctx.beginPath();ctx.arc(x,y,7.1,0,Math.PI*2);ctx.stroke();
+  if(label!==''&&label!=null){
+    ctx.font='700 13px '+serifFont;ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillStyle=ivory;ctx.fillText(String(label),x,y+.8);
+  }else circle(x,y,2.6,markerTone(color));
+  ctx.restore();
+}
+// A docking outline: hairline frame plus corner brackets in the raft's muted colour. The gap
+// that can take a raft now is brighter and breathes; a waiting one stays quiet.
+function gapOutline(left,top,w,h,color,ready,pulse){
+  const c=markerTone(color);
+  ctx.save();
+  ctx.fillStyle=c;ctx.globalAlpha=ready?.07+.05*pulse:.035;ctx.beginPath();ctx.roundRect(left,top,w,h,5);ctx.fill();
+  ctx.strokeStyle=c;ctx.globalAlpha=ready?.42:.22;ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(left,top,w,h,5);ctx.stroke();
+  const L=ready?16:10,r=4;
+  ctx.globalAlpha=ready?.6+.35*pulse:.5;ctx.lineWidth=ready?2:1.5;ctx.lineCap='round';
+  for(const sx of [0,1])for(const sy of [0,1]){
+    const x=left+sx*w,y=top+sy*h,dx=sx?-1:1,dy=sy?-1:1;
+    ctx.beginPath();ctx.moveTo(x+dx*L,y);ctx.lineTo(x+dx*r,y);ctx.arcTo(x,y,x,y+dy*r,r);ctx.lineTo(x,y+dy*L);ctx.stroke();
+  }
+  ctx.restore();
+}
+// Wooden platforms on the banks: dusk-toned planks with grain, nail heads, an iron strap and
+// banded posts, and a soft shadow on the water below. Same footprint as the plain pier.
+function drawPierDeckPlain(edge){
+  const shade=ctx.createLinearGradient(0,484,0,498);
+  shade.addColorStop(0,'rgba(2,10,14,.5)');shade.addColorStop(1,'rgba(2,10,14,0)');
+  ctx.fillStyle=shade;ctx.fillRect(6,484,edge-6,14);
+  rect(6,469,edge-6,21,4,'#3c2a20');
+  const deck=ctx.createLinearGradient(0,466,0,486);
+  deck.addColorStop(0,'#94704f');deck.addColorStop(.55,'#775a40');deck.addColorStop(1,'#573f2e');
+  rect(6,466,edge-6,20,4,deck);
+  let n=0;
+  for(let x=6;x<edge-4;x+=11,n++){
+    const w=Math.min(11,edge-4-x),tone=unit(n*1.7+3);
+    ctx.fillStyle=tone>.5?'rgba(255,215,160,.07)':'rgba(10,5,2,.1)';ctx.fillRect(x,467,w-1,18);
+    ctx.strokeStyle='rgba(40,26,18,.4)';ctx.lineWidth=.6;
+    for(const gy of [470+unit(n+1)*3,477+unit(n+2)*4]){ctx.beginPath();ctx.moveTo(x+1,gy);ctx.lineTo(x+w-2,gy+unit(n+5)-.5);ctx.stroke();}
+    line(x+w-.5,467,x+w-.5,485,'#2a1c14',1);
+    circle(x+4,470,.9,'#1b130e');circle(x+4,482,.9,'#1b130e');
+  }
+  ctx.fillStyle='rgba(235,200,150,.5)';ctx.fillRect(7,466,edge-8,1);
+  rect(edge-8,466,5,20,1.5,'#2b2a29');                                   // iron end strap
+  circle(edge-5.5,470,1.1,brass.mid);circle(edge-5.5,482,1.1,brass.mid);
+  for(const y of [465,487]){
+    circle(edge-8.5,y+1.4,5.6,'#04121866');
+    circle(edge-9,y,5.3,'#3b2d25');circle(edge-9,y-1,3.5,'#8f7557');
+    ctx.strokeStyle=brass.dark;ctx.lineWidth=.9;ctx.beginPath();ctx.arc(edge-9,y,4.6,0,Math.PI*2);ctx.stroke();
+  }
+}
+// The permanent landings are cut from the movable rafts' own artwork (their planks, grain,
+// nails, weathering and end batten), at the same size and height, so the finished bridge is one
+// material and one construction: plank seams run the same way and line up across every joint.
+// The deck starts at pierStart, beyond the lantern post, and runs under the raft's end to `edge`.
+// Before the rafts arrive it is still the static, dry part: no wet rim, no motion, no ripples.
+const pierStart=30,pierSprites={};
+function pierSprite(edge){
+  const tone=level.tone||'dusk',key=edge+'|'+tone;
+  if(pierSprites[key])return pierSprites[key];
+  const art=workshopArt.raft,S=2,w=edge-pierStart,h=56,perUnit=2063/176;
+  const body=document.createElement('canvas');body.width=Math.ceil(w*S);body.height=h*S;
+  const g=body.getContext('2d');g.imageSmoothingQuality='high';
+  g.drawImage(art,55,133,w*perUnit,462,0,0,w*S,h*S);           // the raft's own left end, planks and batten
+  g.globalCompositeOperation='source-atop';
+  g.fillStyle=toneTint[tone];g.fillRect(0,0,body.width,body.height);            // the same light as the rafts
+  // Dry edges and the sawn inner end (under the raft once it docks).
+  const top=g.createLinearGradient(0,0,0,3.5*S);top.addColorStop(0,'rgba(8,16,18,.42)');top.addColorStop(1,'rgba(8,16,18,0)');
+  g.fillStyle=top;g.fillRect(0,0,body.width,3.5*S);
+  const bottom=g.createLinearGradient(0,(h-4)*S,0,h*S);bottom.addColorStop(0,'rgba(8,16,18,0)');bottom.addColorStop(1,'rgba(8,16,18,.5)');
+  g.fillStyle=bottom;g.fillRect(0,(h-4)*S,body.width,4*S);
+  const inner=g.createLinearGradient((w-2.5)*S,0,w*S,0);inner.addColorStop(0,'rgba(8,16,18,0)');inner.addColorStop(1,'rgba(8,16,18,.5)');
+  g.fillStyle=inner;g.fillRect((w-2.5)*S,0,2.5*S,body.height);
+  return pierSprites[key]={body,w,h};
+}
+let pierFlipped=false;
+function drawPierDusk(edge){
+  if(!imageReady(workshopArt.raft))return drawPierDeckPlain(edge);
+  if(level.houseClip&&pierFlipped){                  // the deck tucks in under a house standing on the bank
+    const limit=width-level.houseClip;
+    ctx.save();ctx.beginPath();ctx.rect(limit,0,width,height);ctx.rect(0,466,limit,height);ctx.clip();
+    drawPierBody(edge);ctx.restore();return;
+  }
+  drawPierBody(edge);
+}
+function drawPierBody(edge){
+  const sp=pierSprite(edge),x0=pierStart,y0=bridgeY-28;
+  // Where the deck rests on the quay: a short shadow on the stone at its outer end.
+  const lip=ctx.createLinearGradient(x0-7,0,x0,0);lip.addColorStop(0,'rgba(2,10,14,0)');lip.addColorStop(1,'rgba(2,10,14,.42)');
+  ctx.fillStyle=lip;ctx.fillRect(x0-7,y0+2,7,sp.h-2);
+  // Its shadow on the stone and the water beneath, softer than a raft's (it sits still).
+  const scale=canvas.width/width;
+  ctx.save();ctx.shadowColor='rgba(2,13,19,.5)';ctx.shadowBlur=6*scale;ctx.shadowOffsetY=4*scale;
+  ctx.drawImage(sp.body,x0,y0,sp.w,sp.h);ctx.restore();
+  ctx.drawImage(sp.body,x0,y0,sp.w,sp.h);
+}
+// Once every raft is docked the platforms read as one structure: a shadowed joint with iron
+// lashing plates where they meet, and a soft shadow where the deck ends meet the bank piers.
+function drawBridgeFinish(){
+  if(!rafts.every(raft=>raft.phase==='docked'))return;
+  const sorted=[...rafts].sort((a,b)=>a.target-b.target);
+  const settled=Math.max(...rafts.map(raft=>raft.settledAt??-9)),fade=reducedMotion?1:Math.max(0,Math.min(1,(elapsed-settled)/.6));
+  // Every joint: pier to raft at each end, and raft to raft between them.
+  const first=sorted[0],last=sorted.at(-1),joints=[first.target-first.halfWidth];
+  for(let i=0;i<sorted.length-1;i++)joints.push((sorted[i].target+sorted[i].halfWidth+sorted[i+1].target-sorted[i+1].halfWidth)/2);
+  joints.push(last.target+last.halfWidth);
+  ctx.save();ctx.globalAlpha=fade;
+  joints.forEach((jx,n)=>{
+    const outer=n===0||n===joints.length-1;
+    const g=ctx.createLinearGradient(jx-4,0,jx+4,0);
+    g.addColorStop(0,'rgba(3,10,14,0)');g.addColorStop(.5,'rgba(3,10,14,'+(outer?.3:.4)+')');g.addColorStop(1,'rgba(3,10,14,0)');
+    ctx.fillStyle=g;ctx.fillRect(jx-4,bridgeY-24,8,48);
+    for(const y of [bridgeY-17,bridgeY+17]){
+      rect(jx-6.5,y-2.6,13,5.2,1.6,'#2d2b28');
+      ctx.strokeStyle=brass.dark;ctx.lineWidth=.7;ctx.beginPath();ctx.roundRect(jx-6.5,y-2.6,13,5.2,1.6);ctx.stroke();
+      circle(jx-3.2,y,1.1,brass.light);circle(jx+3.2,y,1.1,brass.light);
+    }
+  });
+  ctx.restore();
+}
 function drawRaft(raft){
   const span=raft.halfWidth;
   const settle=raft.settledAt!=null&&!reducedMotion?elapsed-raft.settledAt:1;
-  const bob=settle<.8?Math.exp(-settle*5.5):0;
-  ctx.save();ctx.translate(raft.x,raft.y+3.2*bob*Math.sin(settle*17));ctx.rotate(raft.rotation+.022*bob*Math.sin(settle*13+1));
-  rect(-span-3,-22,span*2+6,57,14,'#102d385f');
-  const painted=level.dusk&&imageReady(workshopArt.raft);
+  const bob=settle<(crafted()?1.3:.8)?Math.exp(-settle*(crafted()?4.2:5.5)):0;
+  const sway=raftSway(raft,rafts.indexOf(raft));
+  ctx.save();ctx.translate(raft.x,raft.y+3.2*bob*Math.sin(settle*17)+sway.dy);ctx.rotate(raft.rotation+.022*bob*Math.sin(settle*13+1)+sway.rot);
+  const painted=crafted()&&imageReady(workshopArt.raft);
+  if(!painted)rect(-span-3,-22,span*2+6,57,14,'#102d385f');
   if(painted){
+    // Wood on water: a banded, gently distorted reflection, a soft contact shadow, the art,
+    // and a faint lap of water along its edge (all in the raft's own frame).
+    const sp=raftSprite(span),docked=raft.phase==='docked';
+    const x0=-span-1,y0=-28;
+    ctx.imageSmoothingQuality='high';
+    const bands=6,bandH=sp.h/bands;
+    ctx.globalAlpha=docked?.1:.16;
+    for(let b=0;b<bands;b++){
+      const wob=reducedMotion?0:1.3*Math.sin(elapsed*1.3+b*1.1+raft.x*.03);
+      ctx.drawImage(sp.reflection,0,b*bandH*2,sp.w*2,bandH*2,x0+wob,y0+6+b*bandH,sp.w,bandH);
+    }
+    ctx.globalAlpha=docked?.5:.6;
+    ctx.drawImage(sp.shadow,x0-sp.pad+1.5,y0-sp.pad+4.5,sp.w+2*sp.pad,sp.h+2*sp.pad);
+    ctx.globalAlpha=1;
+    ctx.drawImage(sp.body,x0,y0,sp.w,sp.h);
+    if(!reducedMotion){
+      ctx.globalAlpha=.1+.05*Math.sin(elapsed*1.9+raft.x*.05);ctx.strokeStyle='#cdeee8';ctx.lineWidth=.9;
+      ctx.setLineDash([16,11]);ctx.lineDashOffset=-elapsed*7;
+      ctx.beginPath();ctx.roundRect(x0-1,y0-1,sp.w+2,sp.h+2,10);ctx.stroke();
+      ctx.setLineDash([]);ctx.globalAlpha=1;
+    }
+  }else if(false){
     // The Workshop raft: the planks of workshop-raft.webp (inside its transparent
     // padding, plus a few pixels for the soft edge) in the usual raft bounds.
     ctx.drawImage(workshopArt.raft,55,133,2063,462,-span-1,-28,(span+1)*2,56);
@@ -1773,6 +2528,7 @@ function drawMoorings(){
 }
 // A numbered disc in a raft's colour, used on the raft and on its gap.
 function badge(x,y,number,color,alpha=1){
+  if(crafted())return brassMarker(x,y,number,color,alpha);
   ctx.globalAlpha=alpha;
   circle(x,y+1,15.5,'#0b1a20c0');circle(x,y,14.5,'#13262d');circle(x,y,12.5,color);
   if(number){
@@ -1784,6 +2540,18 @@ function badge(x,y,number,color,alpha=1){
 // What a waiting gap still waits for ("after 1", "after both 1s"), in a tag under the
 // bridge: there is open water there, so the words keep a full, phone-readable size.
 function drawWaitTag(x,words,color){
+  if(crafted()){
+    ctx.save();
+    ctx.font='italic 600 14px '+serifFont;
+    const w=(ctx.measureText(words)?.width||words.length*8)+34,y=bridgeY+42,cx=Math.max(62+w/2,Math.min(418-w/2,x));
+    ctx.globalAlpha=.5;ctx.strokeStyle=brass.mid;ctx.lineWidth=1;ctx.setLineDash([2,4]);
+    ctx.beginPath();ctx.moveTo(x,bridgeY+24);ctx.lineTo(x,y-12);ctx.stroke();ctx.setLineDash([]);
+    ctx.globalAlpha=1;ctx.fillStyle='rgba(7,20,26,.84)';ctx.beginPath();ctx.roundRect(cx-w/2,y-12,w,24,12);ctx.fill();
+    ctx.strokeStyle=brass.mid;ctx.globalAlpha=.75;ctx.lineWidth=1;ctx.stroke();ctx.globalAlpha=1;
+    circle(cx-w/2+12,y,3,markerTone(color));
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#e8dcc2';ctx.fillText(words,cx+6,y+.8);
+    ctx.restore();return;
+  }
   ctx.font='800 16px system-ui,sans-serif';
   const w=(ctx.measureText(words)?.width||words.length*9)+22,y=bridgeY+42;
   const cx=Math.max(62+w/2,Math.min(418-w/2,x));
@@ -1841,10 +2609,13 @@ function drawGapMarkers(){
     if(raft.phase==='docked'||raft.phase==='seating')return;
     const ready=!waitingFor(raft).length,color=level.markers[i];
     const left=raft.target-raft.halfWidth+7,span=raft.halfWidth*2-14,top=bridgeY-22;
+    if(crafted())gapOutline(left,top,span,44,color,ready,pulse);
+    else{
     ctx.globalAlpha=ready?.13+.1*pulse:.06;rect(left,top,span,44,6,color);
     ctx.globalAlpha=ready?.95:.55;ctx.strokeStyle=color;ctx.lineWidth=ready?2.6:1.8;
     ctx.setLineDash(ready?[9,5]:[4,6]);
     ctx.beginPath();ctx.roundRect(left,top,span,44,6);ctx.stroke();ctx.setLineDash([]);
+    }
     const label=markerLabel(i),words=ready?'':waitLabel(raft);
     badge(raft.target,bridgeY,label,color,ready?1:.6);
     if(words)drawWaitTag(raft.target,words,color);
@@ -1864,6 +2635,8 @@ function workingRope(rope){
 // Workshop payoff: lanterns light along the new bridge as the carpenter passes them,
 // then the workshop door opens onto a warm interior. Reduced motion shows it finished.
 const bridgeLanterns=[76,156,241,326,404];
+const workshopBridgeLanterns=[102,184,270,347];
+const workshopLanternSprites=[[111,78,175,337],[479,78,175,337]];
 // The house door beside the bridge standing open on a warm interior.
 function drawOpenDoor(alpha){
   if(alpha<=0||!imageReady(canalRightArt))return;
@@ -1876,10 +2649,210 @@ function drawOpenDoor(alpha){
   spill.addColorStop(0,'#ffc26e80');spill.addColorStop(1,'#ffc26e00');
   circle(456,462,46,spill);ctx.restore();
 }
+// --- Bakery (level.crafted) -------------------------------------------------------------------
+// The Bakery's own light and restoration, on the same physical components as the Workshop:
+// a morning grade instead of dusk, the house's window, door and wall lantern restored with
+// light that comes from inside them, and the carpenter at the Workshop's scale walking in.
+const bakeryWindow={x:413,y:378,w:19,h:37,skew:.19,flat:true};
+const bakeryDoor={x:446.5,y:391,w:24.5,h:70,skew:.2,flat:true};
+const bakeryLamp={x:461,y:378};
+// Hydrangeas and ivy on the Bakery's banks, isolated by colour inside these areas (see buildIvy).
+const bakeryIvyAreas=[
+  {x0:0,y0:84,x1:46,y1:150,amp:.9},{x0:0,y0:438,x1:30,y1:482,amp:.8},{x0:0,y0:512,x1:40,y1:560,amp:.9},
+  {x0:428,y0:104,x1:480,y1:150,amp:1},{x0:430,y0:190,x1:472,y1:296,amp:1.1},{x0:436,y0:452,x1:480,y1:512,amp:1}
+];
+function bakeryReady(){
+  if(bakeryLayers)return bakeryLayers;
+  if(!imageReady(canalLeftArt)||!imageReady(canalRightArt))return null;
+  const c=document.createElement('canvas');c.width=canalRightArt.naturalWidth;c.height=canalRightArt.naturalHeight;
+  const g=c.getContext('2d');g.drawImage(canalLeftArt,0,0);g.drawImage(canalRightArt,0,0);
+  return bakeryLayers={banks:c,shore:measureShore(c),ivy:buildIvy(c,bakeryIvyAreas)};
+}
+// The lamps' reflections come up with each lamp, as on the Workshop (same lantern positions).
+function drawBakeryGlints(){
+  if(outcome!=='won'||!imageReady(workshopArt.glints))return;
+  const walker=lanternWalker();
+  workshopBridgeLanterns.forEach((x,i)=>{
+    const glint=workshopGlints.bridge[i];
+    drawGlintSprite({...glint,x,y:workshopGlints.bridgeTop,alpha:glint.alpha*lanternLevel(x,walker)*(1+.06*flicker(i+1))});
+  });
+}
+// Morning: a rose-gold wash over the cool water, warm shade at the corners, a soft haze that
+// drifts, and the house's window and lantern, dark until the bakery is restored.
+function drawBakeryScene(){
+  ctx.save();
+  ctx.fillStyle='#1a0f0f40';ctx.fillRect(0,463,width,28);                 // the piers sit in the same light
+  const wash=ctx.createLinearGradient(0,0,width*.6,height);
+  wash.addColorStop(0,'#f7b29c');wash.addColorStop(.55,'#e9b48f');wash.addColorStop(1,'#ffd7a0');
+  ctx.globalCompositeOperation='soft-light';ctx.globalAlpha=.9;ctx.fillStyle=wash;ctx.fillRect(0,0,width,height);
+  const sun=ctx.createRadialGradient(40,10,10,40,10,420);
+  sun.addColorStop(0,'#ffc9a0');sun.addColorStop(1,'#ffc9a000');
+  ctx.globalAlpha=.5;ctx.fillStyle=sun;ctx.fillRect(0,0,width,height);
+  ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;
+  const corner=ctx.createRadialGradient(width/2,height*.5,height*.34,width/2,height*.5,height*.78);
+  corner.addColorStop(0,'rgba(24,10,10,0)');corner.addColorStop(1,'rgba(24,10,10,.34)');
+  ctx.fillStyle=corner;ctx.fillRect(0,0,width,height);
+  ctx.restore();
+  drawMist('warm');
+  drawBakeryHouse();
+}
+function drawBakeryHouse(){
+  const awakeNow=outcome==='won'?awake:0;
+  // Window: its painted glass is held dark until the baker is in, then it lights as a room.
+  const dark=1-Math.min(1,ease(awakeNow));
+  if(dark>0){
+    const w=bakeryWindow;
+    ctx.save();skewedPath(w);ctx.clip();
+    ctx.globalAlpha=.9*dark;ctx.fillStyle='#0f1a22';ctx.fillRect(w.x,w.y,w.w,w.h+10);
+    ctx.restore();
+    ctx.save();ctx.translate(w.x,w.y);ctx.transform(1,w.skew,0,1,0,0);
+    ctx.globalAlpha=.85*dark;ctx.fillStyle='#2b180d';
+    ctx.fillRect(w.w/2-.7,0,1.4,w.h);ctx.fillRect(0,w.h/3-.6,w.w,1.2);ctx.fillRect(0,w.h*2/3-.6,w.w,1.2);
+    ctx.restore();
+  }
+  // Wall lantern: painted lit and bloomed; here it is quieted to a lantern, and dark at first.
+  const lit=outcome==='won'?Math.min(1,restored*1.2):0;
+  drawWallLantern(bakeryLamp.x,bakeryLamp.y,lit);
+}
+// A wall lantern, tamed: no white centre, a small flame inside, dark housing, and soft warmth on
+// the wall around it that keeps the stone's texture.
+function drawWallLantern(x,y,lit){
+  const fl=flicker(3,.8),gy=y+1;
+  ctx.save();
+  ctx.globalAlpha=.78-.3*lit;
+  const dim=ctx.createRadialGradient(x,gy,1,x,gy,22);
+  dim.addColorStop(0,'#150b05');dim.addColorStop(.45,'#150b05cc');dim.addColorStop(1,'#150b0500');
+  ctx.fillStyle=dim;ctx.beginPath();ctx.ellipse(x,gy,12,19,0,0,Math.PI*2);ctx.fill();
+  ctx.restore();
+  if(lit<=0)return;
+  ctx.save();ctx.globalAlpha=lit;
+  const glass=ctx.createRadialGradient(x,gy,0,x,gy,9);
+  glass.addColorStop(0,'#c8701e90');glass.addColorStop(1,'#a0481400');
+  ctx.fillStyle=glass;ctx.beginPath();ctx.ellipse(x,gy,6.5,10,0,0,Math.PI*2);ctx.fill();
+  ctx.globalCompositeOperation='lighter';
+  const flame=ctx.createRadialGradient(x,gy+1.5,0,x,gy+1.5,4.2*(1+.05*fl));
+  flame.addColorStop(0,'#ffcf7a99');flame.addColorStop(.5,'#ffa04a40');flame.addColorStop(1,'#ff903000');
+  ctx.fillStyle=flame;ctx.beginPath();ctx.ellipse(x,gy+1.5,4.2,6.2,0,0,Math.PI*2);ctx.fill();
+  ctx.restore();
+  const wash=(c,r)=>{const g=c.createRadialGradient(x,gy+3,2,x,gy+3,r);
+    g.addColorStop(0,'#ffbe6af0');g.addColorStop(.4,'#ffa44e80');g.addColorStop(1,'#ff903c00');
+    c.fillStyle=g;c.fillRect(x-r,gy-r,r*2,r*2+6);};
+  lightOnBanks('bk-lamp',x,gy+3,34,c=>wash(c,32),'soft-light',.9*lit*(1+.04*fl));
+}
+// The oven-lit room behind the door, painted once per frame in the door's own skewed space.
+function drawBakeryRoom(w,h){
+  const wall=ctx.createLinearGradient(0,0,0,h);
+  wall.addColorStop(0,'#1d0e07');wall.addColorStop(.55,'#4b2610');wall.addColorStop(1,'#6b3a18');
+  ctx.fillStyle=wall;ctx.fillRect(0,0,w,h);
+  const live=1+.05*flicker(7,.9);
+  const oven=ctx.createRadialGradient(w*.62,h*.66,1,w*.62,h*.66,h*.5*live);
+  oven.addColorStop(0,'#ffc977');oven.addColorStop(.28,'#e98b3a');oven.addColorStop(.7,'#8c4216aa');oven.addColorStop(1,'#8c421600');
+  ctx.fillStyle=oven;ctx.fillRect(0,0,w,h);
+  // the oven mouth, a counter and shelves of loaves
+  ctx.fillStyle='#24120a';ctx.beginPath();ctx.roundRect(w*.4,h*.52,w*.46,h*.26,[w*.23,w*.23,1,1]);ctx.fill();
+  const mouth=ctx.createRadialGradient(w*.63,h*.72,0,w*.63,h*.72,w*.3);
+  mouth.addColorStop(0,'#ffe3a0');mouth.addColorStop(.5,'#ffa347');mouth.addColorStop(1,'#d9601c00');
+  ctx.fillStyle=mouth;ctx.beginPath();ctx.roundRect(w*.44,h*.56,w*.38,h*.22,[w*.19,w*.19,1,1]);ctx.fill();
+  for(const y of [.22,.4]){
+    ctx.fillStyle='#2e170b';ctx.fillRect(w*.08,h*y,w*.84,1.3);
+    for(let i=0;i<4;i++){
+      ctx.fillStyle='#b97a3d';ctx.beginPath();ctx.ellipse(w*(.2+i*.2),h*y-1.5,w*.07,2,0,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#e5b56e88';ctx.fillRect(w*(.17+i*.2),h*y-2.6,w*.05,.8);
+    }
+  }
+  ctx.fillStyle='#3a1d0c';ctx.fillRect(0,h*.86,w,h*.14);
+  ctx.fillStyle='#ffb35c44';for(let i=0;i<4;i++)ctx.fillRect(0,h*(.88+i*.03),w,.5);
+}
+// The door swings in on its left hinge; light comes from the room, not from the timber.
+function drawBakeryDoor(open){
+  if(open<=0)return;
+  const d=bakeryDoor,swing=ease(open),fold=Math.cos(swing*Math.PI*.46),x0=d.x;
+  ctx.save();skewedPath(d);ctx.clip();
+  ctx.save();ctx.translate(x0,d.y);ctx.transform(1,d.skew,0,1,0,0);
+  ctx.globalAlpha=Math.min(1,open*4);
+  drawBakeryRoom(d.w,d.h);
+  const room=ctx.createRadialGradient(d.w*.6,d.h*.66,d.h*.06,d.w*.55,d.h*.6,d.h*.62);
+  room.addColorStop(0,'#1a0b0300');room.addColorStop(.55,'#1a0b0338');room.addColorStop(1,'#110703d8');
+  ctx.fillStyle=room;ctx.fillRect(0,0,d.w,d.h);
+  const jamb=ctx.createLinearGradient(0,0,d.w*.4,0);jamb.addColorStop(0,'#0c0603d0');jamb.addColorStop(1,'#0c060300');
+  ctx.fillStyle=jamb;ctx.fillRect(0,0,d.w*.4,d.h);
+  const lintel=ctx.createLinearGradient(0,0,0,d.h*.24);lintel.addColorStop(0,'#0c0603c0');lintel.addColorStop(1,'#0c060300');
+  ctx.fillStyle=lintel;ctx.fillRect(0,0,d.w,d.h*.24);
+  ctx.restore();
+  // the leaf, folding toward its hinge (only the leaf: clipped to the width it now covers)
+  ctx.save();
+  ctx.beginPath();ctx.moveTo(x0,d.y);ctx.lineTo(x0+fold*d.w,d.y+fold*d.w*d.skew);
+  ctx.lineTo(x0+fold*d.w,d.y+fold*d.w*d.skew+d.h);ctx.lineTo(x0,d.y+d.h);ctx.closePath();ctx.clip();
+  ctx.transform(fold,d.skew*(fold-1),0,1,x0*(1-fold),-d.skew*(fold-1)*x0);
+  ctx.drawImage(canalRightArt,0,0,width,height);
+  ctx.restore();
+  ctx.save();ctx.translate(x0,d.y);ctx.transform(1,d.skew,0,1,0,0);
+  ctx.globalAlpha=.5*(1-fold);ctx.fillStyle='#000';ctx.fillRect(0,0,fold*d.w,d.h);
+  ctx.globalAlpha=1;line(fold*d.w,0,fold*d.w,d.h,'#2a170d',1.2);
+  ctx.restore();
+  ctx.restore();
+}
+// Light leaving the doorway across the doorstep and cobbles; stone only, texture kept.
+function drawBakeryDoorSpill(){
+  if(restored<=0)return;
+  const d=bakeryDoor,live=1+.04*flicker(5,.7),e=ease(restored),cx=d.x+d.w/2-2,cy=d.y+d.h+10;
+  const pool=(c,r)=>{c.save();c.translate(cx,cy);c.scale(1.25,1);
+    const g=c.createRadialGradient(0,-12,2,0,0,r);
+    g.addColorStop(0,'#ffc880f0');g.addColorStop(.4,'#ffa84e80');g.addColorStop(1,'#ff903c00');
+    c.fillStyle=g;c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.fill();c.restore();};
+  lightOnBanks('bk-door',cx,cy,56,c=>pool(c,40),'soft-light',e*live);
+  lightOnBanks('bk-door-add',cx,cy,56,c=>pool(c,36),'lighter',.2*e*live);
+}
+// A trestle of loaves by the door, flour in the light and steam off the bread.
+function drawBakeryBread(){
+  if(restored<=0)return;
+  const e=ease(restored);
+  ctx.save();ctx.globalAlpha=e;
+  // A bread shelf bolted to the wall beside the door: bracketed plank, linen, loaves.
+  const tx=420,ty=436;
+  ctx.fillStyle='#1a0e0a55';ctx.beginPath();ctx.ellipse(tx+11,ty+9,15,3.2,0,0,Math.PI*2);ctx.fill();
+  rect(tx-1,ty+2,24,3.6,1.2,'#5a3a24');rect(tx-1,ty+2,24,1,.5,'#9a6c3e');
+  rect(tx+2,ty+5.4,2,5,.8,'#2d2b28');rect(tx+18,ty+5.4,2,5,.8,'#2d2b28');
+  ctx.fillStyle='#3a2314';ctx.fillRect(tx-.5,ty-9,23,11);ctx.fillStyle='#2a170d99';ctx.fillRect(tx-.5,ty-9,23,2.4);
+  [[3,0],[9,-1.2],[15,0],[21,-.5],[6,-4.6],[13,-4.9],[19,-4.4]].forEach(([dx,dy],i)=>{
+    const x=tx+dx,y=ty+dy;
+    const bun=ctx.createRadialGradient(x-1,y-1.4,.5,x,y,5.4);
+    bun.addColorStop(0,'#e8a850');bun.addColorStop(.55,'#b86a2c');bun.addColorStop(1,'#6a3416');
+    ctx.fillStyle=bun;ctx.beginPath();ctx.ellipse(x,y,4.4,2.9,i%2?.1:-.1,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#f1d18f88';ctx.lineWidth=.55;
+    for(const o of [-1.6,0,1.6]){ctx.beginPath();ctx.moveTo(x+o-.8,y-1.2);ctx.lineTo(x+o+.7,y+.9);ctx.stroke();}
+  });
+  ctx.restore();
+  if(reducedMotion)return;
+  const sprite=blob();
+  ctx.save();
+  for(let k=0;k<4;k++){                                  // steam, slow and soft
+    const phase=(elapsed*.22+k/4)%1,fade=Math.sin(Math.PI*phase)**1.5*e;
+    const x=tx+6+k*5+Math.sin(elapsed*.8+k*2+phase*5)*2.4,y=ty-6-phase*30;
+    ctx.globalAlpha=.2*fade;ctx.drawImage(sprite,x-4-phase*3,y-7,8+phase*6,14);
+  }
+  for(let k=0;k<14;k++){                                 // flour in the warm light
+    const seed=k*3.7,ph=(elapsed*(.05+unit(seed)*.04)+unit(seed+1))%1;
+    const x=438+unit(seed+2)*46+Math.sin(elapsed*.5+seed)*3,y=470-ph*70;
+    ctx.globalAlpha=.34*Math.sin(Math.PI*ph)*e*(.5+.5*unit(seed+3));
+    ctx.fillStyle='#fff0d0';ctx.beginPath();ctx.arc(x,y,.5+unit(seed+4)*.55,0,Math.PI*2);ctx.fill();
+  }
+  ctx.restore();
+}
+function drawBakeryCrafted(){
+  drawBridgeLanterns();
+  drawBakeryDoorSpill();
+  drawBakeryDoor(restored);
+  const awakeNow=awake;
+  drawLitWindow(bakeryWindow,awakeNow,'bk-win');
+  drawBakeryBread();
+}
+
 // Bakery payoff: once the carpenter arrives the windows warm (drawWorkshopLight), the
 // door opens, a tray of loaves sits on the pier and steam curls up from the doorway.
 function drawBakeryPayoff(){
   if(level.payoff!=='bakery'||outcome!=='won')return;
+  if(level.crafted)return drawBakeryCrafted();
   drawOpenDoor(restored);
   if(restored<=0)return;
   ctx.globalAlpha=restored;
@@ -1952,28 +2925,31 @@ function drawGatePayoff(){
 }
 function drawWorkshopPayoff(){
   if(level.payoff!=='workshop'||outcome!=='won')return;
-  if(level.dusk)drawLightPath();
+  if(level.dusk)drawWorkshopDoorSpill();
   drawBridgeLanterns();
   if(level.dusk)drawDoorOpening(restored);else drawOpenDoor(restored);
 }
-// Dusk: warm light carried along the deck behind the carpenter, then pouring out of the
-// open door across the cobbles toward the bridge, so the eye ends on the doorway.
-function drawLightPath(){
-  const walker=lanternWalker();
-  ctx.save();ctx.globalCompositeOperation='lighter';
-  const deck=ctx.createLinearGradient(70,0,Math.max(71,walker+18),0);
-  deck.addColorStop(0,'#ffb45e10');deck.addColorStop(.85,'#ffc4703a');deck.addColorStop(1,'#ffc47000');
-  ctx.fillStyle=deck;ctx.fillRect(70,452,Math.max(1,walker+18-70),46);
-  if(restored>0){
-    // From the doorstep down the quay to the end of the bridge.
-    const d=workshopDoor,x=onHouse(d.x,d.y)+d.w/2,y=d.y+d.h+d.skew*d.w/2;
-    ctx.globalAlpha=ease(restored);
-    ctx.translate(x-4,y+34);ctx.scale(1,1.5);
-    const spill=ctx.createRadialGradient(0,-18,2,0,0,52);
-    spill.addColorStop(0,'#ffd08ac0');spill.addColorStop(.4,'#ffb45e4c');spill.addColorStop(1,'#ffb45e00');
-    circle(0,0,52,spill);
-  }
-  ctx.restore();
+// The door lights the right quay once the carpenter gets there.
+function drawWorkshopDoorSpill(){
+  if(restored<=0)return;
+  const d=workshopDoor,x=onHouse(d.x,d.y)+d.w/2,y=d.y+d.h+d.skew*d.w/2;
+  const live=1+.04*flicker(5,.7),e=ease(restored);
+  // Light leaving the opening and lying on the paving in front of it: textured, stone only.
+  const pool=(c,r)=>{
+    c.save();c.translate(x-5,y+26);c.scale(1,1.45);
+    const g=c.createRadialGradient(0,-14,2,0,0,r);
+    g.addColorStop(0,'#ffc880f0');g.addColorStop(.4,'#ffa84e80');g.addColorStop(1,'#ff903c00');
+    c.fillStyle=g;c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.fill();c.restore();};
+  lightOnBanks('door-soft',x-5,y+26,66,c=>pool(c,44),'soft-light',1*e*live);
+  lightOnBanks('door-add',x-5,y+26,66,c=>pool(c,40),'lighter',.24*e*live);
+  // Once someone is inside, a longer, fainter wash lies across the paving toward the bridge.
+  if(awake<=0)return;
+  const wash=(c,r)=>{
+    c.save();c.translate(x-12,y+40);c.rotate(.5);c.scale(1.9,.62);
+    const g=c.createRadialGradient(0,0,2,0,0,r);
+    g.addColorStop(0,'#ffc77890');g.addColorStop(.5,'#ffb05a30');g.addColorStop(1,'#ffb05a00');
+    c.fillStyle=g;c.beginPath();c.arc(0,0,r,0,Math.PI*2);c.fill();c.restore();};
+  lightOnBanks('door-wash',x-12,y+40,80,c=>wash(c,40),'soft-light',ease(awake)*.7*live);
 }
 // Dusk: the workshop door swings in on its left hinge, the warm interior widening as it
 // goes. Reduced motion shows it already open.
@@ -1987,6 +2963,15 @@ function drawDoorOpening(open){
   ctx.save();ctx.translate(x0,d.y);ctx.transform(1,d.skew,0,1,0,0);
   ctx.globalAlpha=Math.min(1,open*4);
   ctx.drawImage(doorway,150,175,720,1220,0,0,d.w,d.h);
+  // The lamp is deeper inside: walls, ceiling and the reveal fall into shade around it, so the
+  // light reads as coming from the room and not from the timber.
+  const room=ctx.createRadialGradient(d.w*.6,d.h*.62,d.h*.06,d.w*.55,d.h*.58,d.h*.64);
+  room.addColorStop(0,'#1a0b0300');room.addColorStop(.5,'#1a0b0340');room.addColorStop(1,'#110703e0');
+  ctx.fillStyle=room;ctx.fillRect(0,0,d.w,d.h);
+  const jamb=ctx.createLinearGradient(0,0,d.w*.4,0);jamb.addColorStop(0,'#0c0603d0');jamb.addColorStop(1,'#0c060300');
+  ctx.fillStyle=jamb;ctx.fillRect(0,0,d.w*.4,d.h);
+  const lintel=ctx.createLinearGradient(0,0,0,d.h*.26);lintel.addColorStop(0,'#0c0603c0');lintel.addColorStop(1,'#0c060300');
+  ctx.fillStyle=lintel;ctx.fillRect(0,0,d.w,d.h*.26);
   ctx.restore();
   ctx.save();ctx.transform(fold,d.skew*(fold-1),0,1,x0*(1-fold),-d.skew*(fold-1)*x0);
   ctx.drawImage(workshopLayers.banks,0,0,width,height);
@@ -1995,65 +2980,73 @@ function drawDoorOpening(open){
   ctx.globalAlpha=.5*(1-fold);ctx.fillStyle='#000';ctx.fillRect(0,0,fold*d.w,d.h);
   ctx.globalAlpha=1;line(fold*d.w,0,fold*d.w,d.h,'#2a170d',1.2);
   ctx.restore();
-  ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=swing;
-  const cx=x0+d.w/2,cy=d.y+d.h*.6+d.skew*d.w/2;
-  const glow=ctx.createRadialGradient(cx,cy,2,cx,cy,44);
-  glow.addColorStop(0,'#ffc26e80');glow.addColorStop(1,'#ffc26e00');
-  circle(cx,cy,44,glow);ctx.restore();
 }
 function drawBridgeLanterns(){
   const walker=lanternWalker();
-  if(level.polished)drawFestoon(walker);
-  bridgeLanterns.forEach((x,i)=>{
-    const lit=lanternLevel(i,walker);
-    // Workshop: each lantern flares as it lights, then settles to a wider steady glow.
-    const flare=level.polished&&lanternLitAt[i]!=null?Math.exp(-(elapsed-lanternLitAt[i])*3.2):0;
-    const reach=(level.polished?38:30)+34*flare;
+  if(crafted()){
+    drawWorkshopBridgeLanterns(walker);
+    return;
+  }
+  bridgeLanterns.forEach(x=>{
+    const lit=lanternLevel(x,walker);
     rect(x-2,443,4,14,1.5,'#3b2f28');
-    if(level.dusk){drawDuskLantern(x,lit,flare,reach);return;}
     if(lit>0){
       ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=lit;
-      const glow=ctx.createRadialGradient(x,441,1,x,441,reach);
+      const glow=ctx.createRadialGradient(x,441,1,x,441,30);
       glow.addColorStop(0,'#ffd07ab0');glow.addColorStop(.35,'#ffb85c40');glow.addColorStop(1,'#ffb85c00');
-      circle(x,441,reach,glow);ctx.restore();
-      if(flare>.03){
-        ctx.globalAlpha=flare;ctx.strokeStyle='#fff1c4';ctx.lineWidth=2;
-        ctx.beginPath();ctx.arc(x,441,7+22*(1-flare),0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;
-      }
+      circle(x,441,30,glow);ctx.restore();
     }
-    circle(x,441,4.6+1.6*flare,'#2c2420');circle(x,441,3.4+1.6*flare,lit>.5?'#fff1c4':'#7b654f');
+    circle(x,441,4.6,'#2c2420');circle(x,441,3.4,lit>.5?'#fff1c4':'#7b654f');
   });
 }
-// Dusk: a lantern head on the post, with a wider glow that lights the deck around it.
-function drawDuskLantern(x,lit,flare,reach){
-  drawLanternHead(x,435,lit,1.25+.2*flare);
-  if(lit<=0)return;
-  ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=lit;
-  const glow=ctx.createRadialGradient(x,437,1,x,445,reach+12);
-  glow.addColorStop(0,'#ffd07ac0');glow.addColorStop(.3,'#ffb85c48');glow.addColorStop(1,'#ffb85c00');
-  circle(x,445,reach+12,glow);ctx.restore();
-  if(flare>.03){
-    ctx.globalAlpha=flare;ctx.strokeStyle='#fff1c4';ctx.lineWidth=2;
-    ctx.beginPath();ctx.arc(x,436,8+22*(1-flare),0,Math.PI*2);ctx.stroke();ctx.globalAlpha=1;
-  }
-}
-const lanternLevel=(i,walker=lanternWalker())=>reducedMotion?1:ramp((walker-bridgeLanterns[i]+10)/26);
-// Workshop: a sagging string of small lights between the lanterns, lit as the carpenter
-// passes, so the whole crossing reads as restored.
-function drawFestoon(walker){
-  for(let i=0;i<bridgeLanterns.length-1;i++){
-    const x0=bridgeLanterns[i],x1=bridgeLanterns[i+1],mid=(x0+x1)/2;
-    ctx.strokeStyle='#2c2420';ctx.lineWidth=1.3;ctx.beginPath();ctx.moveTo(x0,439);ctx.quadraticCurveTo(mid,453,x1,439);ctx.stroke();
-    for(const u of [.2,.4,.6,.8]){
-      const x=mix(mix(x0,mid,u),mix(mid,x1,u),u),y=mix(mix(439,453,u),mix(453,439,u),u);
-      const on=reducedMotion||walker>=x+3;
-      if(on){ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.8;
-        const glow=ctx.createRadialGradient(x,y+1,.5,x,y+1,9);glow.addColorStop(0,'#ffd88ab0');glow.addColorStop(1,'#ffd88a00');
-        circle(x,y+1,9,glow);ctx.restore();}
-      circle(x,y+1.6,1.9,on?'#fff0c0':'#5d4b3c');
+function drawWorkshopBridgeLanterns(walker){
+  const art=workshopArt.lanterns,base=bridgeY-15;
+  workshopBridgeLanterns.forEach((x,i)=>{
+    const lit=lanternLevel(x,walker);
+    const ignition=lanternLitAt[i];
+    const flare=ignition==null?0:Math.exp(-(elapsed-ignition)*5);
+    ctx.save();
+    ctx.translate(x,base);
+    ctx.scale(1,.55);
+    const shade=ctx.createRadialGradient(0,0,1,0,0,9);
+    shade.addColorStop(0,'#160e0db3');shade.addColorStop(1,'#160e0d00');
+    circle(0,0,9,shade);
+    ctx.restore();
+    if(lit>0){
+      ctx.save();
+      ctx.beginPath();ctx.rect(69,bridgeY-26,345,54);ctx.clip();
+      ctx.globalCompositeOperation='screen';
+      ctx.globalAlpha=Math.min(1,(lit+.1*flare)*(1+.06*flicker(i+1)));
+      ctx.translate(x,base+5);ctx.scale(1.24,.78);
+      const pool=ctx.createRadialGradient(0,0,1,0,0,25);
+      pool.addColorStop(0,'#ffad39ce');pool.addColorStop(.38,'#ed781380');pool.addColorStop(1,'#e9863000');
+      circle(0,0,25,pool);
+      ctx.restore();
     }
-  }
+    if(!imageReady(art)){
+      drawLanternHead(x,base-12,lit,1.05);
+      return;
+    }
+    ctx.save();
+    if(lit<1)ctx.drawImage(art,...workshopLanternSprites[0],x-8,base-30,16,31);
+    if(lit>0){
+      ctx.globalAlpha=lit;
+      ctx.drawImage(art,...workshopLanternSprites[1],x-8,base-30,16,31);
+      // Keep the bronze cap and foot dark around the hot glass.
+      const glass=base-12;
+      ctx.globalCompositeOperation='screen';
+      const halo=ctx.createRadialGradient(x,glass,1,x,glass,22);
+      halo.addColorStop(0,'#ffaf2caa');halo.addColorStop(.4,'#ff870039');halo.addColorStop(1,'#ff790000');
+      circle(x,glass,22,halo);
+      ctx.translate(x,glass);ctx.scale(.72*(1+.05*flicker(i+1,1.3)),1+.04*flicker(i+1,.8));
+      const core=ctx.createRadialGradient(0,0,1,0,0,5.8);
+      core.addColorStop(0,'#fffac2');core.addColorStop(.55,'#ffce50');core.addColorStop(1,'#ff950000');
+      circle(0,0,5.8,core);
+    }
+    ctx.restore();
+  });
 }
+const lanternLevel=(x,walker=lanternWalker())=>reducedMotion?1:ramp((walker-x+10)/26);
 // A rope ticked in the "cut together" group: a cool dashed band along it and a check
 // mark near its post, distinct from the warm glow of a rope that is pulling.
 function drawSelected(rope,end){
@@ -2081,6 +3074,12 @@ function drawRecoil(rope){
 }
 function frayedPiece(x,y,ux,uy,length,wobble,alpha){
   const tx=x+ux*length,ty=y+uy*length,mx=x+ux*length/2-uy*wobble,my=y+uy*length/2+ux*wobble;
+  if(crafted()){
+    ropeStrand(curveSample(x,y,mx,my,tx,ty),length,false,alpha);
+    const angle=Math.atan2(ty-my,tx-mx);ctx.globalAlpha=alpha*.8;
+    for(const spread of [-.6,0,.6])line(tx,ty,tx+Math.cos(angle+spread)*3.6,ty+Math.sin(angle+spread)*3.6,'#e9d6ad',1);
+    ctx.globalAlpha=1;return;
+  }
   ctx.globalAlpha=alpha;ctx.lineCap='round';
   for(const [color,size] of [['#122a34',6],[ropeColor,3.4]]){
     ctx.strokeStyle=color;ctx.lineWidth=size;ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(mx,my,tx,ty);ctx.stroke();
@@ -2090,9 +3089,29 @@ function frayedPiece(x,y,ux,uy,length,wobble,alpha){
   ctx.globalAlpha=1;
 }
 // The rope left on a raft takes the load: a quick, decaying vibration along it.
+// After the recoil: what is left of a cut rope settles. The piece on the post hangs and
+// droops; the piece on the raft trails behind it, sinks and fades.
+function drawCutSettle(rope,end){
+  const t=Math.max(0,elapsed-rope.cutAt-.4),d=Math.max(1,Math.hypot(rope.stub.x-rope.x,rope.stub.y-rope.y));
+  const ux=(rope.stub.x-rope.x)/d,uy=(rope.stub.y-rope.y)/d,droop=4.5*(1-Math.exp(-t*3.2))+(reducedMotion?0:.8*Math.exp(-t*3)*Math.sin(t*9));
+  const len=11,tx=rope.x+ux*len,ty=rope.y+uy*len+droop;
+  ropeStrand(curveSample(rope.x,rope.y,rope.x+ux*len*.55,rope.y+uy*len*.55+droop*.3,tx,ty),len,false);
+  ctx.globalAlpha=.8;for(const spread of [-.6,0,.6])line(tx,ty,tx+Math.cos(Math.atan2(uy,ux)+spread)*3.2,ty+3,'#e9d6ad',1);
+  ctx.globalAlpha=1;
+  const age=elapsed-rope.cutAt-.42;
+  if(!reducedMotion&&age>0&&age<1.3){
+    const fade=1-age/1.3,rx=rope.x-end.x,ry=rope.y-end.y,rl=Math.max(1,Math.hypot(rx,ry)),sink=6*(1-Math.exp(-age*2.2)),L=Math.max(4,9-age*4);
+    const ex=end.x+rx/rl*L,ey=end.y+ry/rl*L+sink;
+    ropeStrand(curveSample(end.x,end.y,end.x+rx/rl*L*.5,end.y+ry/rl*L*.5+sink*.4,ex,ey),L,false,fade);
+  }
+}
 function drawTwang(rope,end,t){
   const dx=end.x-rope.x,dy=end.y-rope.y,d=Math.max(1,Math.hypot(dx,dy)),nx=-dy/d,ny=dx/d;
   const amplitude=9*Math.exp(-t*6)*Math.sin(t*30);
+  if(crafted()){
+    ropeStrand(u=>{const off=amplitude*Math.sin(Math.PI*u);return {x:rope.x+dx*u+nx*off,y:rope.y+dy*u+ny*off,tx:dx/d,ty:dy/d};},d,true);
+    return;
+  }
   ctx.lineCap='round';
   for(const [color,size] of [['#122a34',7],[ropeColor,4],['#fff6dc',1.3]]){
     ctx.strokeStyle=color;ctx.lineWidth=size;ctx.beginPath();
@@ -2107,7 +3126,22 @@ function drawTwang(rope,end,t){
 function drawWaterEffects(){
   for(const effect of effects){
     const k=(elapsed-effect.at)/effect.life;
-    if(effect.kind!=='ripple'||k<0||k>1)continue;
+    if(k<0||k>1)continue;
+    if(effect.kind==='lap'){                                  // a raft seating: water pushed out along its sides
+      for(const side of [-1,1])for(let i=0;i<9;i++){
+        const x=effect.x-effect.half+effect.half*2*(i+.5)/9,off=26+11*ease(k)+(i%3)*2;
+        blobAt(x,bridgeY+side*off,15,6,-Math.PI/2,.3*(1-k)*(.7+.3*Math.sin(i*2.1)));
+      }
+      continue;
+    }
+    if(effect.kind==='plip'){                                 // a rope end dropping into the river
+      const rr=2+10*ease(k);
+      blobAt(effect.x,effect.y,9,5,-Math.PI/2,.35*(1-k)**2);
+      ctx.globalAlpha=.4*(1-k)**1.5;ctx.strokeStyle='#d9f4ec';ctx.lineWidth=.8;
+      ctx.beginPath();ctx.ellipse(effect.x,effect.y,rr,rr*.5,0,0,Math.PI*2);ctx.stroke();
+      continue;
+    }
+    if(effect.kind!=='ripple')continue;
     const rx=effect.rx+effect.grow*ease(k);
     ctx.globalAlpha=.6*(1-k);ctx.strokeStyle='#d9f4ec';ctx.lineWidth=.8+2*(1-k);
     ctx.beginPath();ctx.ellipse(effect.x,effect.y,rx,rx*.3,0,0,Math.PI*2);ctx.stroke();
@@ -2130,16 +3164,12 @@ function drawWaterEffects(){
     }
   }
   ctx.globalAlpha=1;
-  // Dusk: the near lantern's light on the water, above and below the pier.
-  // Workshop: the bank lantern's light on the water beside it, above and below the pier.
-  // (Once the amber glints are loaded, drawWorkshopGlints draws these instead.)
-  if(level.dusk&&workshopLayers&&!glintsReady())lanternReflection(bankLantern.x+26,404,190,1,7);
-  if(outcome!=='won'||level.payoff!=='workshop')return;
+  // The Workshop uses its own reflection sprites below the scenery.
+  if(level.dusk||outcome!=='won'||level.payoff!=='workshop')return;
   // Lantern light broken into warm streaks on the water below the bridge.
   const walker=lanternWalker();
   bridgeLanterns.forEach((x,i)=>{
-    const lit=lanternLevel(i,walker);
-    if(level.dusk){if(!glintsReady())lanternReflection(x,500,92,lit,i);return;}
+    const lit=lanternLevel(x,walker);
     if(lit<=0)return;
     ctx.save();ctx.globalCompositeOperation='lighter';
     for(let k=0;k<5;k++){
@@ -2329,11 +3359,15 @@ function drawRope(rope){
     rect(rope.x-6,rope.y-4,12,16,4,'#674d3d');
     line(rope.x-3,rope.y+2,rope.x-3,rope.y+8,'#af8564',2);
   }
+  if(crafted())drawPost(rope.x,rope.y);
+  else{
   circle(rope.x+1,rope.y+2,9,'#141e22b8');
   circle(rope.x,rope.y,7,'#403a34');circle(rope.x-1,rope.y-1,5.3,'#bb966a');
   circle(rope.x-1,rope.y-1,2.8,'#3f3730');circle(rope.x-2,rope.y-3,1.1,'#f0d3a6');
+  }
   if(level.letters)drawRopeTag(rope);
   if(rope.cut&&rope.cutPoint&&!reducedMotion&&elapsed-rope.cutAt<.5)return drawRecoil(rope);
+  if(rope.cut&&crafted())return drawCutSettle(rope,end);
   if(rope.cut){
     const d=Math.max(1,Math.hypot(rope.stub.x-rope.x,rope.stub.y-rope.y));
     const length=11+Math.max(0,1-(elapsed-rope.cutAt)*5)*13;
@@ -2345,19 +3379,27 @@ function drawRope(rope){
     if(remaining>2){
       // Match the curve used by hit detection when a rope goes slack.
       const bend=ropeBend(rope,end);
+      if(crafted()){
+        ropeStrand(curveSample(rope.x,rope.y,bend.x,bend.y,end.x,end.y),Math.hypot(end.x-rope.x,end.y-rope.y)*1.1,false);
+        ropeEnd(end);return;
+      }
       for(const [color,size] of [['#122a34',7],[ropeColor,4]]){
         ctx.strokeStyle=color;ctx.lineWidth=size;ctx.beginPath();
         ctx.moveTo(rope.x,rope.y);ctx.quadraticCurveTo(bend.x,bend.y,end.x,end.y);ctx.stroke();
       }
-      circle(end.x,end.y,5,'#594742');circle(end.x,end.y,2.5,ropeColor);
+      ropeEnd(end);
       return;
     }
   }
   const twang=level.polished&&rope.working&&rope.loadAt!=null&&!reducedMotion?elapsed-rope.loadAt:1;
   if(twang<.6){
     drawTwang(rope,end,twang);
-    circle(end.x,end.y,5,'#594742');circle(end.x,end.y,2.5,ropeColor);
+    ropeEnd(end);
     return;
+  }
+  if(crafted()){
+    ropeStrand(lineSample(rope.x,rope.y,end.x,end.y),Math.hypot(end.x-rope.x,end.y-rope.y),true);
+    ropeEnd(end);return;
   }
   line(rope.x,rope.y,end.x,end.y,'#122a34',7);
   line(rope.x,rope.y,end.x,end.y,ropeColor,4);
@@ -2369,7 +3411,7 @@ function drawRope(rope){
     const x=mix(rope.x,end.x,i/runs),y=mix(rope.y,end.y,i/runs);
     line(x-dx,y-dy,x+dx,y+dy,'#72503e88',1.1);
   }
-  circle(end.x,end.y,5,'#594742');circle(end.x,end.y,2.5,ropeColor);
+  ropeEnd(end);
 }
 // The carpenter leads; on the last board the baker (with a loaf) and the miller
 // (with a sack of flour) follow across the finished crossing.
@@ -2383,12 +3425,151 @@ function drawVillager(i){
   if(i===1){circle(x+9,y+4,4.5,'#edb86e');line(x+7,y+3,x+11,y+3,'#a26c50',1);}
   if(i===2)rect(x+4,y-1,11,13,4,'#f1ece0');
 }
+// --- Workshop carpenter ------------------------------------------------------------
+// A walking carpenter from art/workshop/workshop-carpenter.webp (made locally by
+// scripts/make-carpenter-sprites.py): 12 frames per row, row 0 walking east along the
+// deck, row 1 walking away up the quay. The frame follows the distance walked, so the
+// feet do not slide. He crosses the bridge, climbs the quay past the bench and steps into
+// the lit doorway; the result panel waits for him. Reduced motion skips the walk.
+const carpenterArt=document.createElement('img');
+carpenterArt.src='./art/workshop/workshop-carpenter.webp?v=v22';
+// The Bakery's baker: the same procedural sprite architecture, own palette (make-carpenter-sprites.py, VARIANT=baker).
+const bakerArt=document.createElement('img');
+bakerArt.src='./art/bakery/bakery-baker.webp?v=v31';
+const walkerArt=()=>level?.walker==='baker'?bakerArt:carpenterArt;
+// Each level with an entrance supplies its own route (level.route); the Workshop's is the default.
+const workshopRoute=[[62,484],[428,484],[424,462],[420,420],[421,392],[432,379],[443,372]];
+let carpenterPath=workshopRoute,carpenterLengths,carpenterBridge,carpenterQuay,carpenterQuayPace=85;
+function setCarpenterRoute(){
+  carpenterPath=(typeof level!=='undefined'&&level?.route)||workshopRoute;
+  carpenterQuayPace=(typeof level!=='undefined'&&level?.quayPace)||85;
+  carpenterLengths=carpenterPath.slice(1).map((p,i)=>Math.hypot(p[0]-carpenterPath[i][0],p[1]-carpenterPath[i][1]));
+  carpenterBridge=carpenterLengths[0];
+  carpenterQuay=carpenterLengths.slice(1).reduce((a,b)=>a+b,0);
+  carpenterScale=(typeof level!=='undefined'&&level?.walkerScale)||.73;
+  carpenterCycle=67.5*1.35*carpenterScale/.73;      // a longer figure takes a longer stride
+}
+// The figure is 1.35x its earlier size (about 55% of the doorway's height became about 79% at
+// the entrance), so one stride is 1.35x longer too: the feet still land where they plant.
+// carpenterCell is in design units; the atlas holds carpenterRes pixels per unit.
+let carpenterScale=.73, carpenterCycle=67.5*1.35;
+const carpenterRes=2;
+const carpenterFrames=12, carpenterCell=[72,96], carpenterBridgePace=100;
+setCarpenterRoute();
+function walkCarpenterBridge(dt){
+  const s=crossed*carpenterBridge,pace=carpenterBridgePace*Math.min(1,.4+s/24);
+  return Math.min(1,crossed+dt*pace/carpenterBridge);
+}
+function walkCarpenterQuay(dt){
+  return Math.min(1,entered+dt*carpenterQuayPace/carpenterQuay);
+}
+function carpenterAt(distance){
+  let i=0,rest=Math.max(0,distance);
+  while(i<carpenterLengths.length-1&&rest>carpenterLengths[i]){rest-=carpenterLengths[i];i++;}
+  const u=Math.min(1,rest/carpenterLengths[i]),a=carpenterPath[i],b=carpenterPath[i+1];
+  return {x:mix(a[0],b[0],u),y:mix(a[1],b[1],u)};
+}
+const carpenterLayer=document.createElement('canvas');
+carpenterLayer.width=carpenterCell[0]*carpenterRes;carpenterLayer.height=carpenterCell[1]*carpenterRes;
+const carpenterPaint=carpenterLayer.getContext('2d');
+function paintCarpenter(row,frame,warm,fromRight,dark){
+  const [w,h]=carpenterCell,c=carpenterPaint;
+  c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='source-over';c.clearRect(0,0,w*carpenterRes,h*carpenterRes);
+  c.setTransform(carpenterRes,0,0,carpenterRes,0,0);
+  c.drawImage(walkerArt(),frame*w*carpenterRes,row*h*carpenterRes,w*carpenterRes,h*carpenterRes,0,0,w,h);
+  c.globalCompositeOperation='source-atop';
+  if(warm>.01){
+    const glow=c.createLinearGradient(fromRight?w:0,0,fromRight?0:w,0);
+    glow.addColorStop(0,'rgba(255,178,88,'+.46*warm+')');glow.addColorStop(1,'rgba(255,150,70,'+.12*warm+')');
+    c.fillStyle=glow;c.fillRect(0,0,w,h);
+  }
+  if(dark>.01){c.fillStyle='rgba(18,9,4,'+dark+')';c.fillRect(0,0,w,h);}
+  c.globalCompositeOperation='source-over';
+}
+// Warm light on him from each lit bridge lantern and from the open doorway.
+function carpenterLight(x,y){
+  let warm=0,side=0;
+  const walker=lanternWalker();
+  const add=(lx,ly,radius,level)=>{
+    const near=Math.max(0,1-Math.hypot(x-lx,(y-ly)*.8)/radius)**1.5*level;
+    warm+=near;side+=(lx-x)*near;
+  };
+  workshopBridgeLanterns.forEach(lx=>add(lx,448,70,lanternLevel(lx,walker)));
+  add(...(level.doorSpot??[447,378]),78,ease(restored));
+  return {warm:Math.min(1,warm),side};
+}
+// Footsteps follow the walking animation: the sprite plants a foot at frames 3 and 9 of its
+// twelve, so a step lands every half cycle of distance walked. Wood on the bridge, stone on
+// the quay, and the door opens as he reaches it. Quiet, and a little quieter at the door.
+function carpenterSteps(){
+  if(reducedMotion||entered>=1)return;
+  const total=carpenterBridge+carpenterQuay,s=crossed*carpenterBridge+(crossed>=1?entered*carpenterQuay:0);
+  const {x}=carpenterAt(s),n=Math.floor((s/carpenterCycle-.25)*2);
+  while(stepSeen<n){
+    stepSeen++;
+    if(s<3)continue;
+    fx('step',s<carpenterBridge?'wood':'stone',stepSeen&1,Math.min(1,s/20)*(total-s<14?.6:1),panOf(x)*.7);
+  }
+  if(!doorHeard&&total-s<=38){doorHeard=true;fx('door',.4);}
+}
+function drawCarpenter(){
+  if(entered>=1)return;
+  const total=carpenterBridge+carpenterQuay;
+  const s=crossed*carpenterBridge+(crossed>=1?entered*carpenterQuay:0);
+  const {x,y}=carpenterAt(s);
+  const frame=Math.floor(s/carpenterCycle*carpenterFrames)%carpenterFrames,phase=s/carpenterCycle*Math.PI*2;
+  const k=carpenterScale*(1-.1*Math.max(0,Math.min(1,(484-y)/112)));
+  const door=Math.max(0,Math.min(1,(total-s)/14));          // 1 until the last steps into the doorway
+  const alpha=Math.min(1,s/12)*(door<1?ease(door):1),dark=door<1?(1-door)*.65:0;
+  const {warm,side}=carpenterLight(x,y);
+  // Ground contact: a soft shadow under the feet that leans away from the nearest light.
+  const turn=ramp((s-(carpenterBridge-5))/16);
+  const lean=warm>.02?-Math.sign(side)*Math.min(4,Math.abs(side)*.08):1.2;
+  const spread=(6+4*(1-turn)*Math.abs(Math.sin(phase)))*k/.46;
+  ctx.save();
+  ctx.globalAlpha=.42*alpha;
+  ctx.translate(x+lean,y+.6);ctx.scale(spread,2.6*k/.46);
+  const pool=ctx.createRadialGradient(0,0,0,0,0,1);
+  pool.addColorStop(0,'#04101a');pool.addColorStop(.6,'#04101acc');pool.addColorStop(1,'#04101a00');
+  circle(0,0,1,pool);
+  ctx.restore();
+  ctx.save();
+  ctx.imageSmoothingQuality='high';
+  const [w,h]=carpenterCell;
+  for(const [row,part] of [[0,1-turn],[1,turn]]){
+    if(part<=0.001)continue;
+    ctx.globalAlpha=alpha*part;
+    paintCarpenter(row,frame,warm,side<0,dark);
+    ctx.drawImage(carpenterLayer,x-w/2*k,y-88*k,w*k,h*k);
+  }
+  ctx.restore();
+}
+// Dense screens: the canvas backing store follows the screen (up to 2x the 480x600 board) so
+// vector drawing and the high-resolution painted art stay sharp. Every coordinate in the game
+// stays in board units (the transform does the scaling), so puzzle geometry and pointer
+// positions are untouched. Small low-resolution art is simply drawn smaller, not enlarged.
+let frameCount=0;
+function fitCanvas(){
+  const css=canvas.getBoundingClientRect?.().width;
+  if(!css)return;
+  const target=Math.max(1,Math.min(2,css*(globalThis.devicePixelRatio||1)/width));
+  const w=Math.round(width*target),h=Math.round(height*target);
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+}
 function draw(){
+  if(frameCount++%30===0)fitCanvas();
+  ctx.setTransform(canvas.width/width,0,0,canvas.height/height,0,0);
+  ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
   drawWorld();drawMoorings();drawLandmark();drawSluice();
-  rafts.forEach(drawRaft);ropes.forEach(drawRope);
+  rafts.forEach(drawRaft);
+  if(crafted())drawBridgeFinish();
+  ropes.forEach(drawRope);
   if(level.polished)drawTopEffects();
   drawPayoff();drawGateStrip();
-  if(outcome==='won')for(let i=(level.walkers??1)-1;i>=0;i--)drawVillager(i);
+  if(outcome==='won'){
+    if(level.entrance&&imageReady(walkerArt()))drawCarpenter();
+    else for(let i=(level.walkers??1)-1;i>=0;i--)drawVillager(i);
+  }
   for(const p of particles){
     ctx.globalAlpha=p.life/.42;
     if(p.dot)circle(p.x,p.y,p.dot,p.color);
@@ -2483,13 +3664,48 @@ function endSwipe(){
 canvas.addEventListener('pointerup',event=>{if(event.pointerId===pointer){move(event);endSwipe();}});
 canvas.addEventListener('lostpointercapture',event=>{if(event.pointerId===pointer)endSwipe();});
 reset.addEventListener('click',()=>startLevel(stage));
+replayAction?.addEventListener('click',()=>startLevel(stage));
 next.addEventListener('click',()=>startLevel(stage===levels.length-1?0:stage+1));
 startLevel(!tutorialDone&&!returning?TUTORIAL:Math.min(cleared,levels.length-1));
 if(stage===levels.length-1&&cleared>=levels.length)showChapterComplete();
 draw();
+// --- Contextual guidance ----------------------------------------------------------
+// One short line at a time, shown when it is relevant and faded out once it has been read.
+// The longer status text stays in the live region for screen readers.
+let guideKey='',guideAt=0;
+function guideFor(){
+  if(outcome==='lost'||!ropes?.length)return null;
+  if(outcome==='won'){
+    if(readout.dataset.result)return null;
+    return {key:'won',text:level.payoff==='workshop'?'Watch the workshop come back to life.':'Watch the village come back to life.',stay:true};
+  }
+  if(!ropes.some(rope=>rope.cut))return {key:'start',text:level.coach?.text??'Swipe to cut the ropes.',stay:true};
+  const docked=rafts.filter(raft=>raft.phase==='docked').length,left=rafts.length-docked;
+  if(docked===0)return {key:'drift',text:'Let the current carry the raft.'};
+  if(left===1)return {key:'last',text:'One more raft to reconnect the bridge.'};
+  if(left>1)return {key:'more'+left,text:'Guide the remaining rafts into place.'};
+  return null;
+}
+// The line sits a short, fixed distance (20 px) under the board, wherever the board ends up.
+function placeGuide(){
+  const app=document.getElementById('app');
+  if(!app||!guideEl)return;
+  const board=canvas.getBoundingClientRect(),frame=app.getBoundingClientRect();
+  if(board.height)guideEl.style.top=Math.round(board.bottom-frame.top+20)+'px';
+}
+globalThis.addEventListener?.('resize',placeGuide);
+let placeTick=0;
+function updateGuide(){
+  if(!guideEl)return;
+  if(++placeTick%30===0)placeGuide();
+  const guide=guideFor(),now=performance.now()/1000;
+  if(!guide){guideKey='';guideEl.dataset.show='false';return;}
+  if(guide.key!==guideKey){guideKey=guide.key;guideAt=now;guideEl.textContent=guide.text;placeGuide();}
+  guideEl.dataset.show=String(guide.stay||now-guideAt<4.5);
+}
 let lastFrame;
 function frame(ms){
   const dt=Math.min(.12,Math.max(0,(ms-(lastFrame??ms))/1000));
-  lastFrame=ms;advance(dt);draw();requestAnimationFrame(frame);
+  lastFrame=ms;advance(dt);draw();updateGuide();requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
