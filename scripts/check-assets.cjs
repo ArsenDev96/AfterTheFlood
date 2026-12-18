@@ -22,5 +22,6 @@ for (const file of ['game.js', 'audio.js', 'ui.js', 'river.js']) {
 // Workshop art set is built from a template name in game.js.
 for (const name of ['water','banks','raft','doorway','reference-glints','bridge-lanterns','carpenter','amber-glints']) need('art/workshop/workshop-' + name + '.webp', 'workshop art set');
 need('art/bakery/bakery-baker.webp', 'baker sprite');
+need('art/mill/mill-miller.webp', 'miller sprite');
 if (missing.length) { console.error('Missing assets:\n  ' + missing.join('\n  ')); process.exit(1); }
 console.log('All ' + seen.size + ' referenced assets exist.');

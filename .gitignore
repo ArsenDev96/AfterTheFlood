@@ -1,6 +1,8 @@
 # Review captures and temporary development artifacts (kept locally, not versioned)
 workshop-review/
 bakery-review/
+mill-review/
+sluice-review/
 # Applied patch packages from earlier phases
 workshop-light/
 workshop-bridge-lighting/

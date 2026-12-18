@@ -15,7 +15,7 @@ const AC=window.AudioContext||window.webkitAudioContext;
 const rnd=(a,b)=>a+Math.random()*(b-a);
 const jit=(x,k)=>x*(1+(Math.random()*2-1)*k);
 let ctx=null,on=false,master,sfx,amb,ambDuck,reverbIn,distant,white,wash=null,cue=null,voices=0;
-let gurgleTimer=0,workshopTimer=0,nextCreak=0,nextSlosh=0;
+let gurgleTimer=0,workshopTimer=0,nextCreak=0,nextSlosh=0,millTimer=0,millBed=null,millLevel=0;
 const want={workshop:false};
 const AMBIENCE=.07;                              // river level: well behind every foreground sound
 
@@ -220,19 +220,58 @@ function build(){
   document.addEventListener('pointerdown',()=>{if(on&&!document.hidden&&ctx.state!=='running')ctx.resume().then(arm);},true);
 }
 function clearTimers(){
-  clearTimeout(gurgleTimer);clearTimeout(workshopTimer);gurgleTimer=workshopTimer=0;
+  clearTimeout(gurgleTimer);clearTimeout(workshopTimer);clearTimeout(millTimer);gurgleTimer=workshopTimer=millTimer=0;
 }
 function arm(){
   if(!running())return;
   clearTimers();
   gurgleTimer=setTimeout(gurgle,800);
   if(want.workshop)workshopTimer=setTimeout(workshopActivity,1500);
+  if(millLevel>.3)millTimer=setTimeout(millActivity,2500);
 }
 function stopCue(){
   if(!cue)return;
   const old=cue,t=ctx.currentTime;cue=null;
   old.gain.cancelScheduledValues(t);old.gain.setTargetAtTime(0,t,.08);
   setTimeout(()=>{try{old.disconnect();}catch{}},900);
+}
+
+
+// --- The restored mill ---------------------------------------------------------------
+// Two quiet beds that follow the wheel (millBed, level 0..1): water falling off the paddles
+// into the pit (band-passed noise, right of centre) and the far-off grinding of the stones
+// inside (a low rumble that sits under the river). On top of them, at long intervals, the
+// hopper knocks and a beam shifts; the game itself adds a paddle's splash for each paddle
+// that enters the water and an occasional creak of the axle (Sfx.paddle).
+function millBedInit(){
+  if(millBed||!ctx)return;
+  const loop=(buffer,build)=>{const source=ctx.createBufferSource();source.buffer=buffer;source.loop=true;source.start(0,Math.random()*buffer.duration);build(source);};
+  const water=gain(0),rumble=gain(0),pan=ctx.createStereoPanner();
+  pan.pan.value=.45;water.connect(pan);pan.connect(sfx);
+  const far=gain(.5);pan.connect(far);far.connect(reverbIn);
+  rumble.connect(distant);
+  loop(noiseBuffer(9,'pink',1),source=>{
+    const band=ctx.createBiquadFilter(),soft=ctx.createBiquadFilter();
+    band.type='bandpass';band.frequency.value=900;band.Q.value=.5;soft.type='lowpass';soft.frequency.value=2200;
+    source.connect(band);band.connect(soft);soft.connect(water);lfo(band.frequency,260,.09);lfo(water.gain,.0015,.31);
+  });
+  loop(noiseBuffer(12,'brown',1),source=>{
+    const low=ctx.createBiquadFilter();low.type='lowpass';low.frequency.value=170;
+    source.connect(low);low.connect(rumble);lfo(rumble.gain,.01,.62);
+  });
+  millBed={water,rumble};
+}
+function millActivity(){
+  millTimer=0;
+  if(!running()||millLevel<=.3)return;
+  const t=ctx.currentTime+.05,at={dest:distant},v=millLevel;
+  if(Math.random()<.6){                           // the hopper: a few dry knocks of grain on wood
+    const n=Math.floor(rnd(3,7));let u=0;
+    for(let i=0;i<n;i++){nz(t+u,{...at,f:jit(780,.12),q:1.6,dur:.045,gain:rnd(.012,.02)*v});tn(t+u,{...at,f:jit(210,.1),f2:150,dur:.07,gain:.012*v});u+=rnd(.12,.3);}
+  }else{                                          // a beam takes the load
+    creak(t,{f:jit(95,.1),dur:rnd(.7,1.1),gain:.012*v,band:jit(480,.1),rise:1.3,pan:.4,send:.5});
+  }
+  millTimer=setTimeout(millActivity,rnd(3.5,8)*1000);
 }
 
 // --- Distant woodworking (after the workshop has been restored) --------------------------
@@ -290,8 +329,10 @@ const Sfx={
   },
   // A board starts or restarts: drop everything that belonged to the scene before.
   reset(){
-    want.workshop=false;
+    want.workshop=false;millLevel=0;
     if(!ctx)return;
+    clearTimeout(millTimer);millTimer=0;
+    if(millBed){millBed.water.gain.setTargetAtTime(0,ctx.currentTime,.05);millBed.rumble.gain.setTargetAtTime(0,ctx.currentTime,.05);}
     clearTimeout(workshopTimer);workshopTimer=0;
     stopCue();
     if(wash)wash.level.gain.setTargetAtTime(0,ctx.currentTime,.05);
@@ -457,6 +498,29 @@ const Sfx={
     note(t+3.0,587.33,.032,4.2,0);     // D5, home
     note(t+3.0,293.66,.02,4.2,0);      // D4 beneath it
     duck(.7,3.5);
+  },
+  // The restored mill's beds, called every frame with the wheel's speed (0..1): the water
+  // falling off the paddles and the stones grinding far inside rise and fall with it.
+  mill(level=0){
+    millLevel=Math.max(0,Math.min(1,level));
+    if(!ctx||!on)return;
+    const t=ctx.currentTime;
+    if(millLevel>0)millBedInit();
+    if(!millBed)return;
+    millBed.water.gain.setTargetAtTime(.075*millLevel,t,.4);
+    millBed.rumble.gain.setTargetAtTime(.5*millLevel,t,.6);
+    if(millLevel>.3&&!millTimer&&running())millTimer=setTimeout(millActivity,3000);
+    if(millLevel<=.3&&millTimer){clearTimeout(millTimer);millTimer=0;}
+  },
+  // A paddle enters the water in the pit: a small slap and a few drops; now and then
+  // the axle complains. `speed` 0..1, `creakNow` once a quarter turn.
+  paddle(speed=.5,pan=.45,creakNow=false){
+    if(!running())return;
+    const t=ctx.currentTime+.005,s=.4+.6*Math.max(0,Math.min(1,speed));
+    nz(t,{type:'lowpass',f:jit(900,.15),f2:420,dur:.16,attack:.02,gain:.03*s,pan,send:.2});
+    nz(t+.02,{f:jit(1700,.15),q:1,dur:.05,gain:.012*s,pan});
+    bubbles(t+.05,2,{gain:.008*s,pan,spread:.2});
+    if(creakNow)creak(t+.01,{f:jit(88,.12),dur:rnd(.45,.7),gain:.014*s,band:jit(430,.1),rise:1.25,pan,send:.3});
   },
   // Whether the restored workshop's distant woodworking should be running.
   workshop(active){

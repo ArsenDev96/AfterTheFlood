@@ -102,11 +102,21 @@ CAP = (128, 108, 74); CAP_D = (72, 60, 44)
 LINEN = (218, 202, 168); WOOL = (108, 94, 70); BOOT = (54, 38, 30)
 LEATH = (118, 76, 44); LEATH_L = (142, 96, 56); BELT = (60, 42, 30); BRASS = (176, 138, 66)
 WOODH = (128, 88, 54); IRON = (96, 100, 106); POUCH = (104, 74, 46)
-BAKER = os.environ.get('VARIANT') == 'baker'     # VARIANT=baker python make-carpenter-sprites.py out.webp preview.png
+MILLER = os.environ.get('VARIANT') == 'miller'   # VARIANT=miller: muted linen, weathered beige apron, brown trousers, cloth cap
+KEEPER = os.environ.get('VARIANT') == 'keeper'   # VARIANT=keeper: dark muted vest over a linen shirt, brown trousers and boots, a cloth cap
+BAKER = os.environ.get('VARIANT') == 'baker' or MILLER or KEEPER   # no tools, soft cap: shared by both variants
 if BAKER:   # cream linen, light beige apron, soft white cap, brown trousers and boots; no hammer
     LINEN = (240, 231, 208); LEATH = (206, 188, 152); LEATH_L = (224, 208, 174); BELT = (178, 156, 118)
     WOOL = (112, 78, 52); BOOT = (66, 42, 30); CAP = (238, 232, 216); CAP_D = (206, 198, 178)
     HAIR = (104, 84, 64); POUCH = (230, 222, 200); BRASS = (206, 188, 152); SKIN = (204, 156, 122); SKIN_D = (172, 122, 94)
+if MILLER:  # greyer, dustier than the baker: flour-dulled linen, a weathered apron, a cloth cap
+    LINEN = (196, 188, 164); LEATH = (176, 156, 120); LEATH_L = (194, 174, 138); BELT = (110, 86, 60)
+    WOOL = (104, 74, 50); BOOT = (58, 40, 30); CAP = (168, 154, 124); CAP_D = (128, 114, 88)
+    HAIR = (96, 80, 62); POUCH = (150, 126, 92); BRASS = (160, 136, 86); SKIN = (196, 150, 116); SKIN_D = (166, 116, 88)
+if KEEPER:  # the sluice keeper: a dark vest (worn where the apron sits), plain linen sleeves, a darker wool cap
+    LINEN = (214, 204, 176); LEATH = (62, 58, 62); LEATH_L = (80, 75, 78); BELT = (44, 36, 32)
+    WOOL = (98, 68, 46); BOOT = (56, 38, 28); CAP = (92, 86, 78); CAP_D = (64, 60, 54)
+    HAIR = (84, 68, 54); POUCH = (74, 62, 50); BRASS = (150, 124, 74); SKIN = (194, 148, 114); SKIN_D = (164, 114, 86)
 def d(col, k): return tuple(min(255, v * k) for v in col)
 
 def leg_angles(ph):

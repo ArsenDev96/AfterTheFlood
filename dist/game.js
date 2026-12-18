@@ -39,6 +39,9 @@ function setResetLabel(text){
 const ropeColor='#e9d0a1';
 const bridgeY=475;
 const gateReach=202;
+// A board's gate may be narrower than the canal's: its own reach (arm length when closed) and water's edge at the gate.
+const reachOf=()=>level?.gate?.reach??gateReach;
+const gateShore=()=>level?.gate?.shore??[canalShore.gateL,canalShore.gateR];
 const simulationStep=1 / 120;
 const mooringTolerance=16;
 const settlingTime=.4;
@@ -54,7 +57,16 @@ const guide=(name,x,y,more)=>({name,x,y,guide:true,...more});
 const say=(line,words,group)=>({...line,say:words,group});
 // The mill wheel, shared by the landmark drawing and its contact water so both use
 // the same circle: it sits on the right bank with roughly half its rim in the channel.
-const millWheel={x:418,y:511,r:18};
+// The waterwheel is painted into the banks (mill-banks.webp); this is only the space it occupies, kept so ropes, rafts and the walk stay clear of it.
+const millWheelPlan={x:398,y:218,rx:31,ry:50,axle:{x:428,y:222},reserve:[366,164,432,270]};
+// The water's edge of mill-banks.webp every 10 rows down to the bridge (from the art's alpha, as
+// measureShore does): rafts stop against these walls (keepOffQuay).
+const millQuay={step:10,bottom:452,margin:1,widest:89.0,narrowest:338.5,
+  left:[88.8,89.0,86.3,87.0,83.1,82.4,84.7,87.5,88.7,89.0,83.8,77.3,77.1,76.5,77.3,75.5,75.7,76.9,76.0,75.4,75.6,74.2,73.7,72.3,71.7,72.6,72.0,70.1,70.3,69.7,68.4,66.9,65.7,63.7,66.0,65.1,65.8,63.7,64.0,65.3,66.3,65.0,65.7,63.1,64.3,62.3],
+  right:[355.5,356.5,352.1,351.9,345.0,342.8,340.0,340.3,339.0,340.2,339.8,339.1,340.0,340.1,340.4,338.9,339.1,340.2,340.4,339.4,338.8,339.4,339.4,339.3,339.8,339.5,338.5,339.3,338.8,339.7,339.1,338.5,340.2,339.3,340.4,339.7,339.0,339.8,340.2,340.1,340.0,339.7,340.0,340.8,339.3,340.1]};
+const sluiceQuay={step:10,bottom:452,margin:1,widest:89.8,narrowest:338.4,
+  left:[89.8,86.4,88.1,87.3,82.1,84.3,86.4,89.0,89.4,89.0,81.5,77.4,77.9,77.9,77.0,76.1,77.0,77.4,75.3,77.0,75.7,74.0,74.4,72.3,73.6,72.7,72.3,70.2,71.0,70.6,68.4,66.7,65.9,65.5,66.3,66.3,64.6,64.6,65.5,66.7,66.3,65.9,65.7,64.6,64.2,62.9],
+  right:[357.2,353.4,352.1,347.0,344.0,341.2,338.8,339.5,338.8,340.1,339.3,338.8,339.7,339.7,339.3,338.4,339.7,339.7,339.3,338.8,338.4,339.7,338.4,339.7,339.3,338.8,339.3,339.3,338.8,339.7,338.8,339.7,339.3,339.7,339.9,340.1,339.3,341.4,340.1,341.4,339.7,341.0,340.5,341.4,340.1,341.4]};
 const levels=[
   {
     current:{kind:'workshop',y:150},
@@ -146,51 +158,73 @@ const levels=[
     ]
   },
   {
-    current:{kind:'mill',y:135},
+    // The Mill's own painted banks (mill-banks.webp, see "Mill" in the rendering section) leave a narrower
+    // river than the earlier canal art: about x 60-341 at the bridge and 68-340 above it, centred on
+    // x 203. The bridge is three decks of halfWidth 45 across the gap between the piers (68 to 338), the
+    // current converges on that centre (current.center), and every post stands on the stone coping.
+    current:{kind:'mill',y:135,center:203},
     name:'Mill', title:'Reach the old watermill',
-    victory:'The crossing is whole! The watermill wheel is starting to turn.', wheel:millWheel,
-    payoff:'mill', walkTo:404,
+    victory:'The crossing is whole! The miller can walk to the old watermill.',
+    payoff:'mill',
+    crafted:true, set:'mill', polished:true, entrance:true, payoffHold:3.4, walker:'miller',
+    // The way in: along the deck, up the cobbles between the coping and the millstone, to the mill door.
+    route:[[34,484],[394,484],[398,452],[406,416],[424,390],[443,376],[457,367]], quayPace:70, doorSpot:[457,368], walkerScale:.92,
+    // The space the painted waterwheel occupies (nothing is drawn for it).
+    wheelPlan:millWheelPlan,
     payoffTitle:'The watermill is running', payoffText:'Flour for the bakery again. The sluice gate is next.',
     intro:'The middle section rests on the two outer rafts. Its gap opens once both of them are docked.',
     hint:'The outer rafts support the middle section. Watch its angle as it drifts.',
     water:['#18364a','#337b7b','#1d4d56'], lamp:'#ffe19c',
     feedback:{rafts:['left raft','right raft','middle section'],gaps:['the left gap','the right gap','the middle gap']},
     markers:['#ffd27f','#f6b59a','#9fe6d6'],
+    pier:68, pierRight:142, pierShore:[60,141], lanterns:[90,146,260,316],
+    channel:[56,350], bankLamp:{x:45.9,y:393},
+    quay:millQuay,
     rafts:[
-      { x:125,y:299,rotation:-.35,target:125,halfWidth:57,lines:[
-        say(hold('Left rope 1',35,191,[-41,-15]),'an upper rope','its upper ropes'),
-        say(hold('Left rope 2',41,255,[-38,10]),'an upper rope','its upper ropes'),
-        say(guide('Lower left rope',69,387),'its lower rope')
+      { x:130,y:290,rotation:-.3,target:113,halfWidth:45,lines:[
+        say(hold('Left rope 1',59,205,[-36,-13]),'an upper rope','its upper ropes'),
+        say(hold('Left rope 2',59,262,[-34,9]),'an upper rope','its upper ropes'),
+        say(guide('Lower left rope',52,354,{slack:40}),'its lower rope')
       ] },
-      { x:355,y:272,rotation:.32,target:355,halfWidth:58,lines:[
-        say(hold('Right rope 1',441,163,[38,-16]),'an upper rope','its upper ropes'),
-        say(hold('Right rope 2',437,230,[43,7]),'an upper rope','its upper ropes'),
-        say(guide('Lower right rope',411,373.5),'its lower rope')
+      { x:275,y:270,rotation:.3,target:293,halfWidth:45,lines:[
+        say(hold('Right rope 1',349,200,[34,-13]),'an upper rope','its upper ropes'),
+        say(hold('Right rope 2',350,255,[35,8]),'an upper rope','its upper ropes'),
+        say(guide('Lower right rope',353,354,{slack:20,lever:-16}),'its lower rope')
       ] },
       // steadyInSwipe: one stroke across both banks frees it as one cut would (see cut()).
       // cutTogether: the Cut controls can tick any of its ropes and cut them in one step.
-      { x:240,y:133,rotation:.13,target:240,halfWidth:58,needs:[0,1],steadyInSwipe:true,cutTogether:true,lines:[
-        say(hold('Upper raft rope 1',51,77,[-47,-4]),'a left-bank rope','its left-bank ropes'),
-        say(hold('Upper raft rope 2',60,103,[-45,13]),'a left-bank rope','its left-bank ropes'),
-        say(hold('Upper raft rope 3',417,66,[44,-16]),'a right-bank rope','its right-bank ropes'),
-        say(hold('Upper raft rope 4',425,104,[46,14]),'a right-bank rope','its right-bank ropes')
+      { x:203,y:130,rotation:.1,target:203,halfWidth:45,needs:[0,1],steadyInSwipe:true,cutTogether:true,lines:[
+        say(hold('Upper raft rope 1',63,150,[-38,-4]),'a left-bank rope','its left-bank ropes'),
+        say(hold('Upper raft rope 2',62,190,[-36,12]),'a left-bank rope','its left-bank ropes'),
+        say(hold('Upper raft rope 3',347,80,[36,-12]),'a right-bank rope','its right-bank ropes'),
+        say(hold('Upper raft rope 4',348,130,[37,10]),'a right-bank rope','its right-bank ropes')
       ] }
     ]
   },
   {
+    // The Sluice's own painted banks (sluice-banks.webp, from art/sluice/sluice-banks-v1.png, see "Sluice" in the
+    // rendering section): the river is about x 62-342, centred on x 203, so the gate's arms (reach 140), the
+    // single raft's dock (target 203, deck faces at 153 and 253) and its two posts on the stone coping are fitted to it.
     current:{kind:'sluice',y:140},
     name:'Sluice',title:'Pass the sluice gate',victory:'Through the gate and docked! The sluice keeper is crossing.',
     intro:'The gate opens and closes on a cycle. The raft has to reach it while the way is open.',
     hint:'The strip above the river shows how wide the gate opens over its cycle. A loose raft takes about a second to reach the gate. On the strip, ◇ is when it will get there, ● when it did, and □ where your last raft got there.',
-    water:['#202e45','#356d73','#263f50'],lamp:'#eed6a0',
-    gate:{x:240,y:305,period:7.2,opens:1.1,openAt:1.8,closes:4.05,closedAt:4.75},
+    water:['#18364a','#337b7b','#1d4d56'],lamp:'#ffe19c',
+    gate:{x:203,y:305,reach:140,shore:[70,339],strip:{x:100,y:24,w:232,h:22},period:7.2,opens:1.1,openAt:1.8,closes:4.05,closedAt:4.75},
     feedback:{rafts:['raft'],gaps:['the dock']},
     payoff:'sluice', walkTo:420,
+    crafted:true, set:'sluice', polished:true, entrance:true, payoffHold:3.4, walker:'keeper',
+    // The way in: along the deck, up the cobbles beside the coping, to the control house door.
+    route:[[34,484],[372,484],[376,452],[386,418],[408,386],[432,356],[444,342],[452,334]], quayPace:70, doorSpot:[452,334], walkerScale:.92,
+    lanes:[173,203,233],
+    pier:153, pierRight:227, pierStart:58, pierShore:[60,141], lanterns:[96,141,265,310],
+    channel:[56,350], bankLamp:{x:47,y:392},
+    quay:sluiceQuay,
     payoffTitle:'The sluice is working', payoffText:'The gate stands open and the water runs calm below it. The locks are next.',
     rafts:[
-      {x:240,y:149,rotation:0,target:240,halfWidth:55,lines:[
-        say(hold('Left rope',52,83,[-47,-17]),'its left rope'),
-        say(hold('Right rope',428,83,[47,-17]),'its right rope')
+      {x:203,y:149,rotation:0,target:203,halfWidth:50,lines:[
+        say(hold('Left rope',60,108,[-42,-17]),'its left rope'),
+        say(hold('Right rope',346,108,[42,-17]),'its right rope')
       ]}
     ]
   },
@@ -243,7 +277,7 @@ const tutorialLevel={
 let stage=0, level, rafts, ropes, buttons, particles, pointer, lastPoint, trail, elapsed, outcome, crossed, entered=0, awake=0, smokeStart=null, soundOn=false;
 let cleared=0, accumulator=0, wake=[], foam=[], gateTime=0;
 let firstCutMade=false, tutorialDone=false, returning=false, restored=0, keyboardCut=false;
-let freshBoard=-1, lastLoss=null, wheelTurn=0;
+let freshBoard=-1, lastLoss=null, wheelTurn=0, wheelSpeed=0, wheelRun=0, wheelTick=0, millDrops=[], millRipples=[];
 // Workshop polish: short-lived marks (cut flashes, dock ripples and seams), when each
 // bridge lantern lit, and the pause between the finished payoff and the result panel.
 let effects=[], lanternLitAt=[], payoffWait=0, stepSeen=-2, doorHeard=false, reopened=false, cueHeard=false, workshopHeard=false;
@@ -349,7 +383,7 @@ function startLevel(i){
   });
   groupCut=buildGroupCut();
   controls.replaceChildren(...buttons,...(groupCut?[groupCut.box]:[]));
-  pointer=null;keyboardCut=false;trail=[];particles=[];outcome='';crossed=0;entered=0;awake=0;smokeStart=null;restored=0;wheelTurn=0;elapsed=0;accumulator=0;wake=[];foam=[];
+  pointer=null;keyboardCut=false;trail=[];particles=[];outcome='';crossed=0;entered=0;awake=0;smokeStart=null;restored=0;wheelTurn=0;wheelSpeed=wheelRun=wheelTick=0;millDrops=[];millRipples=[];elapsed=0;accumulator=0;wake=[];foam=[];
   effects=[];lanternLitAt=[];payoffWait=0;
   stepSeen=-2;doorHeard=reopened=cueHeard=workshopHeard=false;fx('reset');
   delete board.dataset.result;
@@ -398,7 +432,10 @@ const playNoise=(duration,frequency,gain,delay,type)=>fx('noise',duration,freque
 // Stereo position from a board x: the bridge is wide, so keep it gentle.
 const panOf=x=>Math.max(-.7,Math.min(.7,(x/width*2-1)*.6));
 // The board's scene audio (restored workshop activity) follows what is on screen.
-function syncSceneAudio(){fx('workshop',Boolean(level?.payoff==='workshop'&&awake>=1));}
+function syncSceneAudio(){
+  fx('workshop',Boolean(level?.payoff==='workshop'&&awake>=1));
+  if(level?.payoff==='mill'&&reducedMotion)fx('mill',awake>=1?.4:0);      // water only: the wheel stands still
+}
 sound.addEventListener('click',async()=>{
   const engine=globalThis.Sfx;
   if(!engine?.supported){sound.setAttribute('aria-label','No audio');sound.disabled=true;return;}
@@ -746,7 +783,8 @@ function riverSideFlow(x,y){
   if(level.current.kind==='calm')return 12+3*Math.sin(y/80+x/110);
   if(level.current.kind==='sluice')return 3*Math.sin(y/72+x/100);
   if(level.current.kind==='mill'){
-    const west=ramp((192-x)/48),east=ramp((x-288)/48);
+    const c=level.current.center??240;      // the river's middle: the current bends towards it
+    const west=ramp((c-48-x)/48),east=ramp((x-c-48)/48);
     const bend=ramp((410-y)/90);
     return (west-east)*146*bend+3*Math.sin(y/92+x/106);
   }
@@ -797,14 +835,14 @@ function pushOffGateArm(raft,centerX,centerY,halfWidth){
   return true;
 }
 function gateArmHalfWidth(opening){
-  return gateReach*(1-opening)*.5;
+  return reachOf()*(1-opening)*.5;
 }
 function resolveGate(raft){
   const gate=level.gate;
   if(!gate||Math.abs(raft.y-gate.y)>raft.halfWidth+34)return false;
   const halfArm=gateArmHalfWidth(gateState().opening);
   if(halfArm===0)return false;
-  const center=gateReach-halfArm;
+  const center=reachOf()-halfArm;
   const left=pushOffGateArm(raft,gate.x-center,gate.y,halfArm);
   const right=pushOffGateArm(raft,gate.x+center,gate.y,halfArm);
   return left||right;
@@ -1014,7 +1052,8 @@ function trailWake(raft,dt){
 // skipped under reduced motion. The current runs top to bottom, so "upstream" is -y.
 const contactTeal='#a6e4da', contactFoam='#f1f7f2';
 // The piers reach further into the channel on the gate levels, to narrow the gap.
-const pierEdge=()=>level.pier??(level.gate?186:80);
+// How far each bridge landing reaches into the river (a board may set a different one for its right bank).
+const pierEdge=flip=>flip&&level.pierRight!=null?level.pierRight:(level.pier??(level.gate?186:80));
 // Waterline x at the gate face (y~297) and the pier face (y~466), read from the alpha
 // of canal-left-bank.png / canal-right-bank.png.
 const canalShore={gateL:46,gateR:414,pierL:46,pierR:412};
@@ -1030,10 +1069,10 @@ const hash=n=>{const s=Math.sin(n*127.1+311.7)*43758.5453;return s-Math.floor(s)
 // (in open water, with a gap beside it) each tip is.
 function gateContactState(){
   const gate=level.gate,{opening}=gateState(),span=gateArmHalfWidth(opening)*2;
-  const lTip=gate.x-gateReach+span,rTip=gate.x+gateReach-span,gap=rTip-lTip;
+  const lTip=gate.x-reachOf()+span,rTip=gate.x+reachOf()-span,gap=rTip-lTip;
   const tipStrength=side=>{
     if(span<=0)return 0;
-    const inWater=side<0?lTip-canalShore.gateL:canalShore.gateR-rTip;
+    const [shoreL,shoreR]=gateShore(),inWater=side<0?lTip-shoreL:shoreR-rTip;
     return ramp(gap/34)*ramp((inWater-6)/30);   // fades in as the gap forms, out onto the bank
   };
   return {gate,opening,span,lTip,rTip,gap,tipStrength};
@@ -1073,8 +1112,7 @@ function emitContactBubbles(dt){
       add(raft.x+cos*lx-sin*ly,raft.y+sin*lx+cos*ly,f.s);
     }
   }
-  const edge=pierEdge();
-  for(const x of [edge+1,width-edge-1])if(chance(.8))add(x,498,.5);
+  for(const x of [pierEdge()+1,width-pierEdge(true)-1])if(chance(.8))add(x,498,.5);
   for(const rock of canalRocks){
     const apex=rockApex(rock);
     if(chance(.45))add(apex[0]-rock.side*4,apex[1]+10,.4);
@@ -1161,7 +1199,7 @@ function tipCurls(tipX,armY,dir,s,key){
 function gateContact(){
   const g=gateContactState();
   if(g.span<=0)return;
-  const L=canalShore.gateL,R=canalShore.gateR,face=g.gate.y-8;
+  const [L,R]=gateShore(),face=g.gate.y-8;
   // Closed: one continuous barrier across the joint. Otherwise each arm's face up to its tip.
   const spans=g.gap<=1?[[L+3,R-3]]:[[L+3,Math.min(g.lTip-3,R-3)],[Math.max(g.rTip+3,L+3),R-3]];
   faceRipple(L-12,R+12,face,1-.35*g.opening,7,spans);
@@ -1271,11 +1309,11 @@ function drawContactBubbles(){
 // wheel simply draws neither.
 function drawContactWater(){
   if(reducedMotion)return;
-  const edge=pierEdge();
+  const [shoreL,shoreR]=level.pierShore??[canalShore.pierL,canalShore.pierR];
   for(const side of [-1,1]){
     ctx.save();
     if(side>0){ctx.translate(width,0);ctx.scale(-1,1);}
-    pierContact(edge,side<0?canalShore.pierL:width-canalShore.pierR,side<0?61:67);
+    pierContact(pierEdge(side>0),side<0?shoreL:width-shoreR,side<0?61:67);
     ctx.restore();
   }
   canalRocks.forEach((rock,i)=>rockContact(rock,i*13+5));
@@ -1305,6 +1343,7 @@ function advance(dt){
     // boards keep their eased crossing.
     crossed=level.entrance?walkCarpenterBridge(dt):Math.min(1,crossed+dt*.62);
     if(level.wheel&&!reducedMotion)wheelTurn+=dt*(.6+3.4*crossed);   // the wheel spins up
+    if(level.payoff==='mill')spinMillWheel(dt);
     if(level.payoff&&crossed===1&&(restored<1||entered<1)){
       restored=Math.min(1,restored+dt*1.4);
       // The Workshop carpenter then climbs the quay and goes in; the panel waits for him.
@@ -1396,7 +1435,7 @@ function lanternWalker(){
 function lightLanterns(){
   if(reducedMotion)return;
   const walker=lanternWalker();
-  workshopBridgeLanterns.forEach((x,i)=>{
+  bridgeLampXs().forEach((x,i)=>{
     if(lanternLitAt[i]==null&&walker>=x+3){lanternLitAt[i]=elapsed;fx('lantern',panOf(x));}
   });
 }
@@ -1448,6 +1487,10 @@ const imageReady=image=>image.complete&&image.naturalWidth>0;
 // placed at (0,0) without any fit. Its river is transparent; the water is the Workshop's.
 const bakeryArt={banks:document.createElement('img')};
 bakeryArt.banks.src='./art/bakery/bakery-banks.webp';
+const millArt={banks:document.createElement('img')};
+millArt.banks.src='./art/mill/mill-banks.webp';
+const sluiceArt={banks:document.createElement('img')};
+sluiceArt.banks.src='./art/sluice/sluice-banks.webp';
 const workshopArt={};
 for(const [name,file] of [['water','water'],['banks','banks'],['raft','raft'],['doorway','doorway'],['glints','reference-glints'],['lanterns','bridge-lanterns']]){
   const image=document.createElement('img');
@@ -1648,9 +1691,12 @@ function skewedPath(shape){
 // board units around (cx,cy), it is cut to the banks' own alpha, then laid over the art with
 // `mode`. 'soft-light' keeps the stone and wood texture under it; 'lighter' only adds a trace.
 const lightScratch={};
-let bakeryLayers=null;
+let bakeryLayers=null,millLayers=null,sluiceLayers=null;
+// The Bakery's and the Mill's prepared art (both are level.crafted; level.set names the Mill's).
+const craftedLayers=()=>level?.set==='mill'?millLayers:level?.set==='sluice'?sluiceLayers:bakeryLayers;
+const craftedReady=()=>level.set==='mill'?millReady():level.set==='sluice'?sluiceReady():bakeryReady();
 // The banks of the board in play (light on one board must never be cut to the other board's art).
-const activeBanks=()=>level?.dusk?workshopLayers?.banks:bakeryLayers?.banks;
+const activeBanks=()=>level?.dusk?workshopLayers?.banks:craftedLayers()?.banks;
 function lightOnBanks(key,cx,cy,r,paint,mode,alpha){
   const bank=activeBanks();if(!bank||alpha<=0)return;
   const k=bank.width/width,s=2,size=Math.ceil(r*2),px=size*s;
@@ -1979,7 +2025,7 @@ function drawDepth(lamp=bankLantern){
   halo(lamp.x+4,lamp.y,105,.09*(1+.06*flicker(2,.7)));
   if(outcome==='won'){
     const walker=lanternWalker();
-    workshopBridgeLanterns.forEach((x,i)=>{
+    bridgeLampXs().forEach((x,i)=>{
       const lit=lanternLevel(x,walker);
       if(lit>0)halo(x,bridgeY-15,62,.1*lit*(1+.06*flicker(i+4,.8)));
     });
@@ -2092,7 +2138,7 @@ function paintWater(){
 const canalFlow=.14;     // fraction of the downstream current -> ~20 px/s
 function drawWaterLayers(){
   const flowing=imageReady(canalArt),workshop=level.dusk&&workshopReady();
-  const bakery=!level.dusk&&level.crafted&&bakeryReady();
+  const bakery=!level.dusk&&level.crafted&&craftedReady();
   if(workshop||bakery){
     // Same downstream scroll as the canal water, on the Workshop's seamless tile.
     const plate=(workshop||bakery).water;
@@ -2124,7 +2170,7 @@ function drawWaterLayers(){
     drawBakeryGlints();
     drawBridgeWater();drawRaftWater();
     drawShoreWater(bakery.shore);
-    drawBakeryBanks();
+    drawBakeryBanks(bakery);
   }else if(imageReady(canalLeftArt)&&imageReady(canalRightArt)){
     ctx.drawImage(canalLeftArt,0,0,width,height);
     ctx.drawImage(canalRightArt,0,0,width,height);
@@ -2190,7 +2236,7 @@ function drawWorld(){
   drawWaterLayers();
   for(const flip of [false,true]){
     ctx.save();if(flip){ctx.translate(width,0);ctx.scale(-1,1);}
-    pierFlipped=flip;drawPier(pierEdge());
+    pierFlipped=flip;drawPier(pierEdge(flip));
     ctx.restore();
   }
   if(level.dusk){
@@ -2202,7 +2248,7 @@ function drawWorld(){
   if(level.crafted){
     // The piers sit in the same dusk, then the Workshop's depth and mist.
     ctx.fillStyle='#0b1c2652';ctx.fillRect(0,463,width,28);
-    if(bakeryLayers){drawDepth(bakeryStreetLamp);drawMist();}
+    if(craftedLayers()){drawDepth(level.bankLamp??bakeryStreetLamp);drawMist();}
     return;
   }
   drawWorkshopLight();
@@ -2461,10 +2507,12 @@ function drawPierDeckPlain(edge){
 // The deck starts at pierStart, beyond the lantern post, and runs under the raft's end to `edge`.
 // Before the rafts arrive it is still the static, dry part: no wet rim, no motion, no ripples.
 const pierStart=30,pierSprites={};
+// The deck's outer end: x 30 unless a board sets level.pierStart (the art holds a deck of at most about 171 units).
+const pierStartOf=()=>level?.pierStart??pierStart;
 function pierSprite(edge){
-  const tone=level.tone||'dusk',key=edge+'|'+tone;
+  const tone=level.tone||'dusk',start=pierStartOf(),key=edge+'|'+tone+'|'+start;
   if(pierSprites[key])return pierSprites[key];
-  const art=workshopArt.raft,S=2,w=edge-pierStart,h=56,perUnit=2063/176;
+  const art=workshopArt.raft,S=2,w=edge-start,h=56,perUnit=2063/176;
   const body=document.createElement('canvas');body.width=Math.ceil(w*S);body.height=h*S;
   const g=body.getContext('2d');g.imageSmoothingQuality='high';
   g.drawImage(art,55,133,w*perUnit,462,0,0,w*S,h*S);           // the raft's own left end, planks and batten
@@ -2485,7 +2533,7 @@ function drawPierDusk(edge){
   drawPierBody(edge);
 }
 function drawPierBody(edge){
-  const sp=pierSprite(edge),x0=pierStart,y0=bridgeY-28;
+  const sp=pierSprite(edge),x0=pierStartOf(),y0=bridgeY-28;
   // Where the deck rests on the quay: a short shadow on the stone at its outer end.
   const lip=ctx.createLinearGradient(x0-7,0,x0,0);lip.addColorStop(0,'rgba(2,10,14,0)');lip.addColorStop(1,'rgba(2,10,14,.42)');
   ctx.fillStyle=lip;ctx.fillRect(x0-7,y0+2,7,sp.h-2);
@@ -2697,6 +2745,8 @@ function workingRope(rope){
 // then the workshop door opens onto a warm interior. Reduced motion shows it finished.
 const bridgeLanterns=[76,156,241,326,404];
 const workshopBridgeLanterns=[102,184,270,347];
+// The bridge lanterns of the board in play (the Mill stands them over its own gap).
+const bridgeLampXs=()=>level?.lanterns??workshopBridgeLanterns;
 const workshopLanternSprites=[[111,78,175,337],[479,78,175,337]];
 // The house door beside the bridge standing open on a warm interior.
 function drawOpenDoor(alpha){
@@ -2757,6 +2807,71 @@ function bakeryReady(){
     ivy:buildIvy(c,bakeryIvyAreas),glass};
   return bakeryLayers;
 }
+// --- Mill (level.crafted, level.set 'mill') --------------------------------------------------------
+// The Mill is drawn with the same components as the Bakery: the Workshop's water plate, shore shadow,
+// glints and ripples, then its own painted banks (mill-banks.webp, from art/mill/mill-banks-v2.png,
+// placed whole at (0,0), never stretched or remapped), then piers, depth, mist, rafts and ropes.
+const millIvyAreas=[
+  {x0:48,y0:0,x1:90,y1:108,amp:1.1},{x0:0,y0:300,x1:30,y1:465,amp:.9},{x0:34,y0:545,x1:62,y1:596,amp:1},
+  {x0:350,y0:0,x1:412,y1:62,amp:1.1},{x0:380,y0:62,x1:408,y1:160,amp:.9},{x0:425,y0:478,x1:480,y1:570,amp:1.2}
+];
+function millReady(){
+  if(millLayers)return millLayers;
+  const banks=millArt.banks,water=workshopArt.water;
+  if(!imageReady(banks)||!imageReady(water))return null;
+  const c=document.createElement('canvas');c.width=banks.naturalWidth;c.height=banks.naturalHeight;
+  c.getContext('2d').drawImage(banks,0,0);
+  const glass=millWindows.map(quad=>bakeryGlass(c,quad));   // read from the painted colours, before the grade
+  duskGrade(c);
+  millLayers={banks:c,water:seamlessWater(water),shade:waterlineShade(c),shore:measureShore(c),ivy:buildIvy(c,millIvyAreas),
+    glass};
+  return millLayers;
+}
+// The mill's door, its two windows and the stone recess that holds the waterwheel, in board units, read off
+// mill-banks.webp. The door is hinged on its right and swings in; the doorway's light falls on the cobbles at the sill.
+const millDoor=[[446,274],[473,290],[473,372],[467,373],[446,353]];
+const millHinge={x:473,skew:.75,swing:.3};
+const millThreshold={x:462,y:362};
+const millWindows=[[[469,165],[480,166.5],[480,198.5],[469,197]]];
+const millDoorSpec={door:millDoor,hinge:millHinge,box:[444,262,32,112],room:[461,336,48],floor:[336,376],arch:[274,312],archH:52,reveal:[446,458]};
+// The waterwheel, its axle and the chamber's water are painted into mill-banks.webp (art/mill/mill-banks-final.png) and are static on
+// purpose: nothing separate is drawn, turned, shadowed or sounded for them.
+const millWheelTop=.95,millWheelSpins=false;
+// --- Sluice (level.crafted, level.set 'sluice') ----------------------------------------------------
+// The control house is on the right bank of sluice-banks.webp (from art/sluice/sluice-banks-v1.png, placed whole at (0,0), never
+// stretched). The same components again: the Workshop's water, shore shadow and glints, the banks, piers, depth, mist, rafts and
+// ropes, then on a win the lanterns, the keeper, the door, the windows and the light on the cobbles. The painted winch and gears are
+// static; nothing separate is drawn for them. Door, windows and sill are read off the art, in board units.
+const sluiceIvyAreas=[
+  {x0:48,y0:0,x1:92,y1:120,amp:1.1},{x0:0,y0:260,x1:30,y1:480,amp:.9},{x0:34,y0:545,x1:62,y1:596,amp:1},
+  {x0:352,y0:0,x1:412,y1:62,amp:1.1},{x0:372,y0:62,x1:410,y1:150,amp:.9},{x0:432,y0:28,x1:470,y1:130,amp:.9},{x0:425,y0:478,x1:480,y1:570,amp:1.2}
+];
+const sluiceDoor=[[441,240],[447,233],[455,231],[462,236],[466,246],[466,336],[441,322]];
+const sluiceHinge={x:466,skew:.5,swing:.3};
+const sluiceThreshold={x:458,y:326};
+const sluiceWindows=[[[420,91],[429,92],[429,109],[420,107]],[[442.5,159],[453,163],[453,189],[442.5,181]]];
+const sluiceDoorSpec={door:sluiceDoor,hinge:sluiceHinge,box:[439,229,30,112],room:[453,298,46],floor:[296,342],arch:[232,270],archH:44,reveal:[441,452]};
+function sluiceReady(){
+  if(sluiceLayers)return sluiceLayers;
+  const banks=sluiceArt.banks,water=workshopArt.water;
+  if(!imageReady(banks)||!imageReady(water))return null;
+  const c=document.createElement('canvas');c.width=banks.naturalWidth;c.height=banks.naturalHeight;
+  c.getContext('2d').drawImage(banks,0,0);
+  const glass=sluiceWindows.map(quad=>bakeryGlass(c,quad));   // read from the painted colours, before the grade
+  duskGrade(c);
+  sluiceLayers={banks:c,water:seamlessWater(water),shade:waterlineShade(c),shore:measureShore(c),ivy:buildIvy(c,sluiceIvyAreas),glass};
+  return sluiceLayers;
+}
+// The restored house, in order: the bridge lanterns light as the keeper crosses (drawGatePayoff), the door swings in as he reaches it,
+// light falls on the cobbles, then the windows warm.
+function drawSluiceHouse(){
+  if(level.set!=='sluice'||outcome!=='won')return;
+  const open=bakeryDoorOpen();
+  drawMillDoor(open,sluiceDoorSpec,sluiceLayers?.banks);
+  drawBakeryDoorSpill(open,sluiceThreshold);
+  const glass=sluiceLayers?.glass;
+  if(glass)glass.forEach((g,i)=>drawBakeryWindow(ramp(awake*1.5-i*.4),g,sluiceWindows[i],'sl'+i));
+}
 // The bakery's sign hangs out over the water on these rows: the wall below it is the shore there.
 const bakerySign={side:'right',y0:139,y1:198};
 function overhang(shore,{side,y0,y1}){
@@ -2784,8 +2899,8 @@ function duskGrade(banks){
 const tracePath=(c,points)=>{c.beginPath();points.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();};
 // The window glass as a mask at the art's resolution: dark, grey-blue pixels inside the quad, so the
 // painted mullions, frame and sill stay exactly as painted when the room behind lights up.
-function bakeryGlass(banks){
-  const k=banks.width/width,xs=bakeryWindowQuad.map(p=>p[0]),ys=bakeryWindowQuad.map(p=>p[1]);
+function bakeryGlass(banks,quad=bakeryWindowQuad){
+  const k=banks.width/width,xs=quad.map(p=>p[0]),ys=quad.map(p=>p[1]);
   const x0=Math.floor(Math.min(...xs)*k),y0=Math.floor(Math.min(...ys)*k);
   const w=Math.ceil(Math.max(...xs)*k)-x0,h=Math.ceil(Math.max(...ys)*k)-y0;
   let source;
@@ -2799,30 +2914,29 @@ function bakeryGlass(banks){
   }
   g.putImageData(image,0,0);
   g.globalCompositeOperation='destination-in';g.setTransform(k,0,0,k,-x0,-y0);
-  tracePath(g,bakeryWindowQuad);g.fill();
+  tracePath(g,quad);g.fill();
   return {canvas:out,x:x0/k,y:y0/k,w:w/k,h:h/k};
 }
 // Water: the street lamp's broken trace just inside the river, then the bridge lamps' as they light.
 function drawBakeryGlints(){
   if(!imageReady(workshopArt.glints))return;
-  const won=outcome==='won'&&level.payoff==='bakery',walker=won?lanternWalker():0;
-  const firstBridgeLight=won?lanternLevel(workshopBridgeLanterns[0],walker):0;
+  const won=outcome==='won'&&level.crafted,walker=won?lanternWalker():0;
+  const firstBridgeLight=won?lanternLevel(bridgeLampXs()[0],walker):0;
   for(const piece of bakeryGlints){
     const strength=piece.sprite==='bankLower'?1-.7*firstBridgeLight:1;
     drawGlintSprite({...piece,alpha:piece.alpha*strength*(1+.03*flicker(0,.8))});
   }
   if(!won)return;
-  workshopBridgeLanterns.forEach((x,i)=>{
+  bridgeLampXs().forEach((x,i)=>{
     const glint=workshopGlints.bridge[i];
     drawGlintSprite({...glint,x,y:workshopGlints.bridgeTop,alpha:glint.alpha*lanternLevel(x,walker)*(1+.06*flicker(i+1))});
   });
 }
 // The banks, then the Workshop's foliage sway and street-lamp treatment.
-function drawBakeryBanks(){
-  const layers=bakeryLayers;
+function drawBakeryBanks(layers){
   ctx.drawImage(layers.banks,0,0,width,height);
   drawIvy(layers.ivy);
-  drawBankLanternGlow(bakeryStreetLamp);
+  drawBankLanternGlow(level.bankLamp??bakeryStreetLamp);
 }
 // The door follows the baker: it swings in over his last steps to it (the door sound plays there too).
 function bakeryDoorOpen(){
@@ -2864,9 +2978,9 @@ function drawBakeryDoor(open){
   ctx.restore();
 }
 // Light leaving the doorway onto the step and the cobbles; stone only, texture kept (the Workshop's spill).
-function drawBakeryDoorSpill(open){
+function drawBakeryDoorSpill(open,spot=bakeryThreshold){
   if(open<=0)return;
-  const {x,y}=bakeryThreshold,live=1+.04*flicker(5,.7),e=ease(open);
+  const {x,y}=spot,live=1+.04*flicker(5,.7),e=ease(open);
   const pool=(c,r)=>{
     c.save();c.translate(x-5,y+22);c.scale(1,1.3);
     const g=c.createRadialGradient(0,-14,2,0,0,r);
@@ -2885,16 +2999,15 @@ function drawBakeryDoorSpill(open){
 // The window: the room's light behind the painted glass, warmest near a lamp left of centre, panes
 // burning a little unevenly and a figure passing now and then (as the Workshop window), cut to the glass
 // mask so every painted bar stays in front. Light then lies softly on the wall and sill around it.
-function drawBakeryWindow(lit){
-  const glass=bakeryLayers?.glass;
+function drawBakeryWindow(lit,glass=bakeryLayers?.glass,quad=bakeryWindowQuad,key='bk'){
   if(!glass||lit<=0)return;
   const a=Math.min(1,ease(lit)),S=2,pw=Math.ceil(glass.w*S),ph=Math.ceil(glass.h*S);
-  const cv=lightScratch['bk-glass']||(lightScratch['bk-glass']=document.createElement('canvas'));
+  const cv=lightScratch[key+'-glass']||(lightScratch[key+'-glass']=document.createElement('canvas'));
   if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;}
   const c=cv.getContext('2d');
   c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='source-over';c.globalAlpha=1;c.clearRect(0,0,pw,ph);
   c.setTransform(S,0,0,S,-glass.x*S,-glass.y*S);
-  const [[ox,oy],[rx,ry],,[,by]]=bakeryWindowQuad,W=rx-ox,H=by-oy,skew=(ry-oy)/W;
+  const [[ox,oy],[rx,ry],,[,by]]=quad,W=rx-ox,H=by-oy,skew=(ry-oy)/W;
   c.translate(ox,oy);c.transform(1,skew,0,1,0,0);                       // the facade's own plane
   const room=c.createRadialGradient(W*.38,H*.42,1,W*.5,H*.5,H*.72);
   room.addColorStop(0,'#f1bd72');room.addColorStop(.3,'#cf8a42');room.addColorStop(.68,'#7a3f1c');room.addColorStop(1,'#2a1307');
@@ -2925,8 +3038,8 @@ function drawBakeryWindow(lit){
   const spill=(g,r)=>{const grad=g.createRadialGradient(cx,cy,3,cx,cy,r);
     grad.addColorStop(0,'#ffbe6ac0');grad.addColorStop(.45,'#ffa44e70');grad.addColorStop(1,'#ff903c00');
     g.fillStyle=grad;g.fillRect(cx-r,cy-r,r*2,r*2);};
-  lightOnBanks('bk-win-wall',cx,cy+8,46,g=>spill(g,44),'soft-light',a*live);
-  lightOnBanks('bk-win-add',cx,cy+8,28,g=>spill(g,26),'lighter',.08*a*live);
+  lightOnBanks(key+'-win-wall',cx,cy+8,46,g=>spill(g,44),'soft-light',a*live);
+  lightOnBanks(key+'-win-add',cx,cy+8,28,g=>spill(g,26),'lighter',.08*a*live);
 }
 // The wall lantern beside the door, painted dark: once lit, deep gold glass around one small flame
 // (the Workshop's lamp treatment), its metal left dark, and soft warmth on the stone around it.
@@ -3002,32 +3115,51 @@ function drawBakeryPayoff(){
   if(level.crafted)return drawBakeryCrafted();
   drawOpenDoor(restored);
 }
-// Mill payoff: the wheel spins up (see advance) and throws spray off its channel side;
-// the mill house glows. Under reduced motion the spray is drawn still, mid-throw.
-function drawMillPayoff(){
-  if(level.payoff!=='mill'||outcome!=='won'||!level.wheel)return;
-  const {x,y,r}=level.wheel,power=reducedMotion?1:crossed;
-  for(let k=0;k<7;k++){
-    const phase=reducedMotion?k/7:(elapsed*1.3+k/7)%1;
-    const angle=Math.PI*(1.05+.5*k/7);
-    const sx=x+Math.cos(angle)*(r+2),sy=y+Math.sin(angle)*(r+2);
-    const px=sx-phase*16,py=sy+phase*phase*30-phase*10;
-    ctx.globalAlpha=.75*power*(1-phase);
-    circle(px,py,1.6+1.2*(1-phase),contactFoam);
-  }
-  ctx.globalAlpha=.5*power;
-  ctx.strokeStyle=contactTeal;ctx.lineWidth=2;ctx.beginPath();
-  ctx.arc(x,y,r+4,Math.PI*.85,Math.PI*1.45);ctx.stroke();
+// The wheel is part of the painted banks and does not move; nothing calls Sfx.mill or Sfx.paddle.
+function spinMillWheel(dt){}
+// --- Mill: the door ---------------------------------------------------------------------------------
+// As the Bakery's: the leaf swings in on its right hinge as the miller reaches it, stops ajar, and behind it is
+// only the light of a room (warm and low from deep inside, the reveal and the lintel in shade).
+function drawMillDoor(open,spec=millDoorSpec,banks=millLayers?.banks){
+  if(open<=0||!banks)return;
+  const {x:hx,skew:s,swing}=spec.hinge,fold=Math.cos(ease(open)*Math.PI*swing),live=1+.05*flicker(7,.9),[X,Y,W,H]=spec.box,[rx,ry,rr]=spec.room,[f0,f1]=spec.floor,[a0,a1]=spec.arch,[v0,v1]=spec.reveal;
+  ctx.save();tracePath(ctx,spec.door);ctx.clip();
+  ctx.globalAlpha=Math.min(1,open*4);
+  ctx.fillStyle='#160a04';ctx.fillRect(X,Y,W,H);
+  const room=ctx.createRadialGradient(rx,ry,2,rx+1,ry-6,rr*live);
+  room.addColorStop(0,'#f6c47c');room.addColorStop(.22,'#dc8a3e');room.addColorStop(.55,'#7a3a16');room.addColorStop(1,'#1a0b0400');
+  ctx.fillStyle=room;ctx.fillRect(X,Y,W,H);
+  const floor=ctx.createLinearGradient(0,f0,0,f1);
+  floor.addColorStop(0,'#ffb46200');floor.addColorStop(1,'#ffb46255');
+  ctx.fillStyle=floor;ctx.fillRect(X,f0,W,f1-f0);
+  const arch=ctx.createLinearGradient(0,a0,0,a1);
+  arch.addColorStop(0,'#0c0603e6');arch.addColorStop(1,'#0c060300');
+  ctx.fillStyle=arch;ctx.fillRect(X,Y,W,spec.archH);
+  const reveal=ctx.createLinearGradient(v0,0,v1,0);
+  reveal.addColorStop(0,'#0c0603d0');reveal.addColorStop(1,'#0c060300');
+  ctx.fillStyle=reveal;ctx.fillRect(v0,Y,v1-v0,H);
   ctx.globalAlpha=1;
-  if(restored>0){
-    ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=restored;
-    const glow=ctx.createRadialGradient(423,394,1,423,394,44);
-    glow.addColorStop(0,'#ffd88a70');glow.addColorStop(1,'#ffd88a00');
-    circle(423,394,44,glow);ctx.restore();
-  }
+  ctx.save();
+  ctx.transform(fold,-s*(1-fold),0,1,hx*(1-fold),s*(1-fold)*hx);
+  tracePath(ctx,spec.door);ctx.clip();
+  ctx.drawImage(banks,0,0,width,height);
+  ctx.globalAlpha=.45*(1-fold);ctx.fillStyle='#000';ctx.fillRect(X,Y,W,H);
+  ctx.restore();
+  ctx.restore();
+}
+// The restored mill, in order: the bridge lanterns light as the miller passes, the door swings in as he reaches it,
+// light falls from it onto the cobbles, then the windows warm, and the wheel takes the water (spinMillWheel).
+function drawMillPayoff(){
+  if(level.payoff!=='mill'||outcome!=='won')return;
+  const open=bakeryDoorOpen();
+  drawBridgeLanterns();
+  drawMillDoor(open);
+  drawBakeryDoorSpill(open,millThreshold);
+  const glass=millLayers?.glass;
+  if(glass)glass.forEach((g,i)=>drawBakeryWindow(ramp(awake*1.5-i*.35),g,millWindows[i],'mill'+i));
 }
 function drawPayoff(){
-  drawBakeryPayoff();drawMillPayoff();drawWorkshopPayoff();drawGatePayoff();
+  drawBakeryPayoff();drawMillPayoff();drawWorkshopPayoff();drawGatePayoff();drawSluiceHouse();
 }
 // Sluice and Locks payoff: calm water running through the open gate, the bridge
 // lanterns lighting as the villagers pass, and on Locks a walkway lowered between the
@@ -3035,7 +3167,7 @@ function drawPayoff(){
 function drawGatePayoff(){
   if(!['sluice','locks'].includes(level.payoff)||outcome!=='won')return;
   const show=reducedMotion?1:ramp(crossed*2),gate=level.gate;
-  const lanes=level.payoff==='locks'?[168,240,312]:[204,240,276];
+  const lanes=level.lanes??(level.payoff==='locks'?[168,240,312]:[204,240,276]);
   for(let row=0;row<5;row++){
     const travel=(row*24+(reducedMotion?0:elapsed*36))%120,y=gate.y+30+travel;
     const fade=Math.sin(Math.PI*travel/120)*show*.55;
@@ -3133,7 +3265,7 @@ function drawBridgeLanterns(){
 }
 function drawWorkshopBridgeLanterns(walker){
   const art=workshopArt.lanterns,base=bridgeY-15;
-  workshopBridgeLanterns.forEach((x,i)=>{
+  bridgeLampXs().forEach((x,i)=>{
     const lit=lanternLevel(x,walker);
     const ignition=lanternLitAt[i];
     const flare=ignition==null?0:Math.exp(-(elapsed-ignition)*5);
@@ -3360,7 +3492,7 @@ function drawSluice(){
   const span=gateArmHalfWidth(opening)*2;
   const lamp=won?'#ffd98f':gateLampColor(label);
   for(const side of [-1,1]){
-    const post=gate.x+side*gateReach;
+    const post=gate.x+side*reachOf();
     if(span>0){
       const tip=post-side*span,left=Math.min(post,tip);
       rect(left,gate.y-3,span,18,5,'#101c25b8');
@@ -3408,8 +3540,8 @@ const gateLampColor=label=>label==='Open'?'#aaf3bd':label==='Opening'?'#ffe1a0':
 const gateStrip={x:78,y:24,w:324,h:22};
 function drawGateStrip(){
   if(!level.gate||outcome==='won')return;
-  const gate=level.gate,{x,y,w,h}=gateStrip,base=y+h,at=t=>x+w*t/gate.period;
-  ctx.globalAlpha=.86;rect(62,2,356,50,9,'#0c1a21');ctx.globalAlpha=1;
+  const gate=level.gate,{x,y,w,h}=gate.strip??gateStrip,base=y+h,at=t=>x+w*t/gate.period;
+  ctx.globalAlpha=.86;rect(x-16,2,w+32,50,9,'#0c1a21');ctx.globalAlpha=1;
   for(const [from,to] of [[0,gate.opens],[gate.closedAt,gate.period]]){
     const left=at(from),right=at(to);
     ctx.save();ctx.beginPath();ctx.rect(left,base-7,right-left,7);ctx.clip();
@@ -3432,7 +3564,7 @@ function drawGateStrip(){
   ctx.fillStyle='#fff6dc';ctx.beginPath();ctx.moveTo(px,base);ctx.lineTo(px+6,base+6);ctx.lineTo(px-6,base+6);ctx.fill();
 }
 function drawStripMark(x,index,kind){
-  const {y,h}=gateStrip,base=y+h,lane=13,color=level.markers?.[index]??'#ffd27f';
+  const {y,h}=level.gate.strip??gateStrip,base=y+h,lane=13,color=level.markers?.[index]??'#ffd27f';
   if(kind==='predicted')ctx.setLineDash([3,3]);
   line(x,lane+7,x,base,'#0c1a21',5);line(x,lane+7,x,base,color,kind==='actual'?2.6:1.8);
   ctx.setLineDash([]);
@@ -3562,7 +3694,12 @@ carpenterArt.src='./art/workshop/workshop-carpenter.webp?v=v22';
 // The Bakery's baker: the same procedural sprite architecture, own palette (make-carpenter-sprites.py, VARIANT=baker).
 const bakerArt=document.createElement('img');
 bakerArt.src='./art/bakery/bakery-baker.webp?v=v31';
-const walkerArt=()=>level?.walker==='baker'?bakerArt:carpenterArt;
+// The Mill's miller: the same sprite architecture again (make-carpenter-sprites.py, VARIANT=miller).
+const millerArt=document.createElement('img');
+millerArt.src='./art/mill/mill-miller.webp?v=v1';
+const keeperArt=document.createElement('img');
+keeperArt.src='./art/sluice/sluice-keeper.webp?v=v1';   // the sluice keeper (make-carpenter-sprites.py, VARIANT=keeper)
+const walkerArt=()=>level?.walker==='keeper'?keeperArt:level?.walker==='miller'?millerArt:level?.walker==='baker'?bakerArt:carpenterArt;
 // Each level with an entrance supplies its own route (level.route); the Workshop's is the default.
 const workshopRoute=[[62,484],[428,484],[424,462],[420,420],[421,392],[432,379],[443,372]];
 let carpenterPath=workshopRoute,carpenterLengths,carpenterBridge,carpenterQuay,carpenterQuayPace=85;
@@ -3620,7 +3757,7 @@ function carpenterLight(x,y){
     const near=Math.max(0,1-Math.hypot(x-lx,(y-ly)*.8)/radius)**1.5*level;
     warm+=near;side+=(lx-x)*near;
   };
-  workshopBridgeLanterns.forEach(lx=>add(lx,448,70,lanternLevel(lx,walker)));
+  bridgeLampXs().forEach(lx=>add(lx,448,70,lanternLevel(lx,walker)));
   add(...(level.doorSpot??[447,378]),78,ease(restored));
   return {warm:Math.min(1,warm),side};
 }
@@ -3695,7 +3832,7 @@ function draw(){
   if(outcome==='won'){
     if(level.entrance&&imageReady(walkerArt()))drawCarpenter();
     else for(let i=(level.walkers??1)-1;i>=0;i--)drawVillager(i);
-    if(level.crafted&&!level.dusk&&level.entrance)drawBakerBehindProps();   // the table and sack stay in front of him
+    if(level.crafted&&!level.dusk&&level.entrance&&!level.set)drawBakerBehindProps();   // the table and sack stay in front of him
   }
   for(const p of particles){
     ctx.globalAlpha=p.life/.42;

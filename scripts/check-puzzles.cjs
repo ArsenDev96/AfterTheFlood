@@ -383,23 +383,33 @@ cut(0,1,3,4);
 frames(360);
 // A single real-time swipe across the four ropes while the top raft is centered.
 const millSwipe=elements.get('canvas').events;
-const millPointer={clientY:120,pointerId:3,button:0};
-millSwipe.pointerdown({...millPointer,clientX:44});
-for(let x=64;x<=444;x+=20){
-  millSwipe.pointermove({...millPointer,clientX:x});
+// One stroke that crosses each of the four ropes (left bank first, then the right), as a finger would.
+const millPath=JSON.parse(run(`JSON.stringify([6,7,9,8].flatMap(i=>{
+  const r=ropes[i],e=endpoint(r),len=Math.hypot(e.x-r.x,e.y-r.y),mx=r.x+(e.x-r.x)*.45,my=r.y+(e.y-r.y)*.45,nx=-(e.y-r.y)/len,ny=(e.x-r.x)/len;
+  return [[mx-nx*10,my-ny*10],[mx+nx*10,my+ny*10]];}))`));
+const millPointer={pointerId:3,button:0};
+millSwipe.pointerdown({...millPointer,clientX:millPath[0][0],clientY:millPath[0][1]});
+for(const [x,y] of millPath.slice(1)){
+  millSwipe.pointermove({...millPointer,clientX:x,clientY:y});
   frames(2);
 }
-millSwipe.pointerup({...millPointer,clientX:444});
+millSwipe.pointerup({...millPointer,clientX:millPath.at(-1)[0],clientY:millPath.at(-1)[1]});
 assert.equal(run('ropes.slice(6).every(rope=>rope.cut)'),true);
 run("for(let i=0;i<330&&!outcome;i++)advance(1/60)");
 status('won');
 assert.equal(data.get('after-the-flood-cleared'),'3');
-// Mill payoff: the wheel spins up and throws spray before Continue to Sluice.
-assert.match(run('message.textContent'),/wheel is starting to turn/);
+// Mill payoff: the lanterns light as the miller crosses and walks to the mill door before Continue to Sluice.
+// The waterwheel is painted into the banks and static: nothing turns.
+assert.match(run('message.textContent'),/miller can walk to the old watermill/);
 assert.equal(elements.get('#readout').parentElement,elements.get('#readout-slot'));
-const turnEarly=run('wheelTurn');
+assert.equal(run('level.wheel'),undefined);
+assert.equal(run('walkerArt()===millerArt'),true,'the Mill walks the miller');
+assert.equal(run('wheelTurn'),0);
 frames(240);
-assert.ok(run('wheelTurn')-turnEarly>4,'the wheel keeps turning, faster once running');
+assert.equal(run('wheelTurn'),0,'the wheel waits for the miller');
+assert.ok(run('entered')>0,'the walker is on the way from the bridge to the mill door');
+untilCard();
+assert.equal(run('wheelTurn'),0,'the painted wheel is static');
 assert.equal(run('crossed+restored'),2);
 assert.equal(elements.get('#result-title').textContent,'The watermill is running');
 assert.ok(elements.get('#readout').dataset.result,'the result card is shown in the dock');
@@ -435,19 +445,22 @@ status('lost');
 assert.equal(run('gateState().label'),'Closed');
 assert.equal(run('message.textContent'),'The raft reached the gate a moment after it had closed.');
 
-// A raft with one rope attached remains playable even when the gate closes.
+// A raft with one rope attached remains playable while the gate is closed: on the Sluice's own banks the short rope
+// holds it well upstream of the gate, hanging from the right rope. Letting go then sends it into the closed gate.
 restart();
 cut(0);
 frames(330);
 status('');
 assert.equal(run('gateState().label'),'Closed');
-assert.equal(run('rafts[0].againstGate'),true);
+assert.equal(run('rafts[0].againstGate'),false);
+assert.ok(run('rafts[0].y')<run('level.gate.y')-40,'held clear of the gate');
 assert.equal(run('Boolean(buttons[1].disabled)'),false);
-assert.equal(run('message.textContent'),'The raft is resting against the closed gate, still held by its right rope.');
+assert.equal(run('message.textContent'),'The raft is hanging on its right rope, right of the dock.');
 run('buttons[1].events.click()');
-frames(30);
+frames(40);
 status('lost');
-assert.equal(run('message.textContent'),'The raft was resting against the closed gate when its last rope went, so the current pinned it there.');
+assert.equal(run('rafts[0].againstGate'),true);
+assert.match(run('message.textContent'),/^The raft reached the gate [\d.]+ s after it had closed\.$/);
 
 // Both arms retract fully, so a raft released at either bank keeps drifting there.
 for(const first of [0,1]){
@@ -456,11 +469,11 @@ for(const first of [0,1]){
   frames(165);
   assert.equal(run('gateState().label'),'Open');
   const releaseX=run('rafts[0].x');
-  assert.ok(Math.abs(releaseX-240)>110);
+  assert.ok(Math.abs(releaseX-203)>60,'hanging off to one side');
   cut(1-first);
   frames(45);
   status('');
-  assert.ok(run('rafts[0].y-level.gate.y')>35);
+  assert.ok(run('rafts[0].y-level.gate.y')>10);
   assert.ok(Math.abs(run('rafts[0].x')-releaseX)<10);
   frames(150);
   status('lost');
@@ -476,8 +489,13 @@ frames(330);
 status('won');
 assert.equal(elements.get('#gate-indicator').textContent,'Gate crossed');
 assert.equal(data.get('after-the-flood-cleared'),'4');
-frames(120);
+// The sluice keeper crosses the bridge, goes in at the control house door, and the card waits for him.
+assert.equal(run('walkerArt()===keeperArt'),true,'the Sluice walks the keeper');
+frames(240);
+assert.ok(run('entered')>0,'the keeper is on the way from the bridge to the door');
+untilCard();
 assert.equal(run('restored'),1);
+assert.equal(run('crossed+entered'),2);
 assert.equal(elements.get('#result-title').textContent,'The sluice is working');
 assert.equal(elements.get('#next').textContent,'Continue to Locks');
 assert.equal(elements.get('#next').hidden,false);
@@ -756,7 +774,7 @@ for(const [stage,plans] of [
   const {document:doc} = isolated();
   const game = createGame(new Map([['after-the-flood-tutorial','1'],['after-the-flood-first-cut','1']]),doc);
   assert.equal(game('level.name'),'Workshop');
-  assert.equal(game('levels.filter(board=>board.quay).map(board=>board.name).join()'),'Workshop');
+  assert.equal(game('levels.filter(board=>board.quay).map(board=>board.name).join()'),'Workshop,Mill,Sluice');
   assert.equal(game('ropes.every(rope=>rope.x<quayEdge(level.quay.left,rope.y)-5||rope.x>quayEdge(level.quay.right,rope.y))'),true,'no post stands in the river');
   assert.equal(game('ropes.every(rope=>rope.x>=36&&rope.x<=400)'),true,'every post is on the walk or the coping, not on a roof or wall');
   const clearance=game(`Math.min(...ropes.map(rope=>Math.min(...workshopRoute.slice(1).map((b,i)=>{
@@ -787,8 +805,8 @@ for(const [stage,plans] of [
   const game = createGame(new Map([['after-the-flood-tutorial','1'],['after-the-flood-cleared','5']]),doc);
   game('startLevel(1)');
   assert.equal(game('[pierEdge(),...rafts.flatMap(raft=>[raft.target-raft.halfWidth,raft.target+raft.halfWidth]),width-pierEdge()].join()'),'114,114,240,240,366,366');
-  // Only the Bakery narrows the quay walls; every other board keeps the shared channel.
-  assert.equal(game('levels.filter(board=>board.channel).map(board=>board.name+":"+board.channel).join()'),'Bakery:74,364');
+  // Only the Bakery and the Mill narrow the quay walls; every other board keeps the shared channel.
+  assert.equal(game('levels.filter(board=>board.channel).map(board=>board.name+":"+board.channel).join()'),'Bakery:74,364,Mill:56,350,Sluice:56,350');
   const play = count=>game(`for(let i=0;i<${count}&&!outcome;i++)advance(1/60)`);
   game('cut(4);cut(5)');play(180);
   assert.equal(game('rafts.map(raft=>raft.phase).join()'),'held,docked');
@@ -796,6 +814,52 @@ for(const [stage,plans] of [
   assert.equal(game('outcome'),'won');
   game('startLevel(1);for(let i=0;i<8;i++)cut(i)');play(400);
   assert.equal(game('outcome'),'lost');
+}
+// Mill geometry, fitted to mill-banks.webp: three decks (halfWidth 45) fill the gap between the two landings
+// (68 and 338), every rope post stands on stone beyond the water's edge, the rafts stay wholly on the water
+// in the solution and the misses, the way from the bridge to the mill door keeps clear of the posts and the
+// props, and the space reserved for the waterwheel touches neither ropes, rafts nor the route.
+{
+  const {document:doc} = isolated();
+  const game = createGame(new Map([['after-the-flood-tutorial','1'],['after-the-flood-first-cut','1'],['after-the-flood-cleared','5']]),doc);
+  game('startLevel(2)');
+  assert.equal(game('[pierEdge(),...rafts.flatMap(raft=>[raft.target-raft.halfWidth,raft.target+raft.halfWidth]),width-pierEdge(true)].join()'),'68,68,158,248,338,158,248,338');
+  assert.equal(game('rafts.map(raft=>raft.halfWidth).join()'),'45,45,45');
+  assert.equal(game('ropes.every(rope=>rope.x<quayEdge(level.quay.left,rope.y)-5||rope.x>quayEdge(level.quay.right,rope.y)+5)'),true,'no post stands in the river');
+  assert.equal(game('ropes.filter(rope=>rope.x<240).every(rope=>rope.y>=150&&rope.x>=45&&rope.x<=65)'),true,'left posts stand on the coping, below the house');
+  assert.equal(game('ropes.filter(rope=>rope.x>240).every(rope=>rope.x>=346&&rope.x<=356)'),true,'right posts stand on the coping column');
+  assert.equal(game('rafts.every(raft=>{const c=Math.cos(raft.rotation),s=Math.sin(raft.rotation),h=Math.abs(c)*raft.halfWidth+Math.abs(s)*28;return raft.x-h>quayEdge(level.quay.left,raft.y)&&raft.x+h<quayEdge(level.quay.right,raft.y);})'),true,'every raft starts on the water');
+  const near=(px,py,a,b)=>{const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((px-a[0])*dx+(py-a[1])*dy)/(dx*dx+dy*dy)));return Math.hypot(a[0]+dx*t-px,a[1]+dy*t-py);};
+  const route=game('level.route');
+  const routeClear=(px,py)=>Math.min(...route.slice(1).map((b,i)=>near(px,py,route[i],b)));
+  assert.ok(Math.min(...game('ropes.map(rope=>[rope.x,rope.y])').map(([x,y])=>routeClear(x,y)))>40,'posts are clear of the route');
+  // The painted millstone and sacks (x 400-438, y 282-352) are not on the route.
+  const props=[[400,282],[438,282],[438,352],[400,352]];
+  for(const i of props.keys()){
+    const a=props[i],b=props[(i+1)%4];
+    for(let t=0;t<=1;t+=.05)assert.ok(routeClear(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t)>8,'the route passes the millstone and sacks');
+  }
+  assert.equal(JSON.stringify(route[0]),'[34,484]');
+  assert.equal(JSON.stringify(route.at(-1)),'[457,367]');
+  // The waterwheel's reserved space [x0,y0,x1,y1]: on the mill side, clear of ropes, rafts' water and the walk.
+  const [x0,y0,x1,y1]=game('level.wheelPlan.reserve');
+  assert.ok(game('ropes.every(rope=>Math.hypot(Math.max(x0,Math.min(x1,rope.x))-rope.x,Math.max(y0,Math.min(y1,rope.y))-rope.y)>14)'.replace(/x0|x1|y0|y1/g,m=>({x0,x1,y0,y1})[m])),true,'wheel clear of the posts');
+  assert.ok(x0>game('Math.max(...level.quay.right.slice(6,28))')+24,'wheel clear of the river');
+  assert.ok(Math.min(...[[x0,y1],[x1,y1]].map(([x,y])=>routeClear(x,y)))>100,'wheel clear of the walk');
+  const play=(plan,count)=>game(`(()=>{const plan=${JSON.stringify(plan)};
+    const wet=()=>{let worst=-99;for(const raft of rafts){if(raft.phase!=='held')continue;const c=Math.cos(raft.rotation),s=Math.sin(raft.rotation);
+      for(let u=-1;u<=1.001;u+=.125)for(const v of [-1,1])for(const [x,y] of [[u*(raft.halfWidth+1),v*28],[v*(raft.halfWidth+1),u*28]]){
+        const px=raft.x+x*c-y*s,py=raft.y+x*s+y*c;if(py>level.quay.bottom)continue;
+        worst=Math.max(worst,px-quayEdge(level.quay.right,py),quayEdge(level.quay.left,py)-px);}}return worst;};
+    startLevel(2);let worst=wet();
+    for(let f=0;f<${count}&&!outcome;f++){if(plan[f])plan[f].forEach(i=>cut(i));advance(1/60);worst=Math.max(worst,wet());}
+    return [outcome,worst<0,rafts.map(raft=>raft.phase).join('/')].join();})()`);
+  assert.equal(play({0:[0,1,3,4],240:[6,7,8,9]},700),'won,true,docked/docked/docked');
+  assert.equal(play({0:[0,1],150:[3,4],330:[6,7,8,9]},800),'won,true,docked/docked/docked');
+  assert.equal(play({0:[6,7,8,9]},500),'lost,true,held/held/held');
+  assert.equal(play({0:[0,1,3,4],240:[6,7,8]},700),',true,docked/docked/held');
+  assert.equal(play({0:[2]},400),',true,held/held/held');
+  assert.equal(play({0:[5]},400),',true,held/held/held');
 }
 // Reduced motion: the restored scene and the Continue button appear as the raft docks.
 {
@@ -829,7 +893,7 @@ const gameAt = (cleared,reduced=false,extra=[]) => {
 // simulation uses at every moment of the cycle.
 {
   const {game} = gameAt(5);
-  assert.equal(game('JSON.stringify(levels[3].gate)'),'{"x":240,"y":305,"period":7.2,"opens":1.1,"openAt":1.8,"closes":4.05,"closedAt":4.75}');
+  assert.equal(game('JSON.stringify(levels[3].gate)'),'{"x":203,"y":305,"reach":140,"shore":[70,339],"strip":{"x":100,"y":24,"w":232,"h":22},"period":7.2,"opens":1.1,"openAt":1.8,"closes":4.05,"closedAt":4.75}');
   assert.equal(game('JSON.stringify(levels[4].gate)'),'{"x":240,"y":305,"period":6.8,"opens":1,"openAt":1.7,"closes":3.75,"closedAt":4.45}');
   for(const stage of [3,4]){
     game(`startLevel(${stage})`);
@@ -861,6 +925,9 @@ const gameAt = (cleared,reduced=false,extra=[]) => {
   // The payoff restores the sluice before the panel: the gate stands fully open.
   assert.equal(game('readout.dataset.result'),undefined);
   until('restored===1',400);
+  assert.equal(game('readout.dataset.result'),undefined,'the card waits for the keeper to go in');
+  until('readout.dataset.result',2400);
+  assert.equal(game('entered'),1);
   assert.equal(game('readout.dataset.result'),'won');
   assert.equal(game('resultTitle.textContent'),'The sluice is working');
   assert.equal(game('next.textContent'),'Continue to Locks');
@@ -881,12 +948,12 @@ const gameAt = (cleared,reduced=false,extra=[]) => {
   game('for(let i=0;i<180;i++)advance(1/60);cut(0);cut(1)');
   w=watch();w.step(600);
   assert.equal(game('outcome'),'lost');
-  assert.equal(game('message.textContent'),'The raft passed right of the dock. It got through the gate, but the closing gate pushed it aside.');
-  // Still held by a rope: resting against the gate is not a loss.
+  assert.match(game('message.textContent'),/^The raft passed (left|right) of the dock\. It got through the gate, but the closing gate pushed it aside\.$/);
+  // Still held by a rope: hanging (on the Sluice's short ropes, clear of the gate) is not a loss.
   game('reset.events.click()');
   w=watch();game('cut(0)');w.step(330);
   assert.equal(game('outcome'),'');
-  assert.ok(w.seen.some(m=>/^The raft is resting against the (closing|closed) gate, still held by its right rope\.$/.test(m)));
+  assert.equal(game('message.textContent'),'The raft is hanging on its right rope, right of the dock.');
   // Successful retry on a later opening.
   game('reset.events.click()');
   game('for(let i=0;i<440;i++)advance(1/60);cut(0);cut(1)');
@@ -999,8 +1066,8 @@ for(const [stage,title,nextText] of [[3,'The sluice is working','Continue to Loc
 }
 // Mill middle release window with the Cut controls (keyboard), kept as the baseline for
 // real-phone comparison: with both supports docked, the middle seats when the second
-// bank's ropes go within 300 ms of the first bank's (250 ms when the right bank goes
-// first), and misses 50 ms later. Swipes are covered by the block after this one.
+// bank's ropes go within 300 ms of the first bank's (600 ms when the right bank goes
+// first, on the Mill's own banks), and misses 50-100 ms later. Swipes are covered by the block after this one.
 {
   const {game} = gameAt(2);
   const trial=(first,second,ms)=>{
@@ -1011,8 +1078,8 @@ for(const [stage,title,nextText] of [[3,'The sluice is working','Continue to Loc
   };
   assert.equal(trial([6,7],[8,9],300),'won');
   assert.equal(trial([6,7],[8,9],350),'lost');
-  assert.equal(trial([8,9],[6,7],250),'won');
-  assert.equal(trial([8,9],[6,7],300),'lost');
+  assert.equal(trial([8,9],[6,7],600),'won');
+  assert.equal(trial([8,9],[6,7],700),'lost');
 }
 // Mill middle release by swipe: once both supports have docked, one continuous stroke
 // across all four middle ropes frees the section as one cut would, whichever bank it
@@ -1023,50 +1090,55 @@ for(const [stage,title,nextText] of [[3,'The sluice is working','Continue to Loc
   const {own,game} = gameAt(2);
   const events=own.elements.get('canvas').events;
   const ready=()=>game('startLevel(2);cut(0);cut(1);cut(3);cut(4);for(let i=0;i<600&&!(rafts[0].phase==="docked"&&rafts[1].phase==="docked");i++)advance(1/60)');
-  // A finger stroke from x0 to x1 near height y (with a slight thumb arc), one move per frame.
-  const stroke=(x0,x1,y,seconds,lift=true)=>{
-    const count=Math.round(seconds*60);
-    events.pointerdown({clientX:x0,clientY:y,pointerId:7,button:0});
+  // A finger stroke along a path, one move per frame. The Mill's middle ropes lie on both banks at
+  // different heights, so the stroke runs down across the two left-bank ropes (x lx), over the river and
+  // up across the two right-bank ropes (x rx); `back` runs it the other way.
+  const route=(lx,rx,back)=>{const forward=[[lx,116],[lx,188],[rx,152],[rx,90]];return back?forward.reverse():forward;};
+  const stroke=(points,seconds,lift=true)=>{
+    const count=Math.round(seconds*60),lengths=points.slice(1).map((b,i)=>Math.hypot(b[0]-points[i][0],b[1]-points[i][1])),total=lengths.reduce((a,b)=>a+b,0);
+    const at=k=>{let rest=total*k/count,i=0;while(i<lengths.length-1&&rest>lengths[i]){rest-=lengths[i];i++;}
+      const u=Math.min(1,rest/lengths[i]);return {x:points[i][0]+(points[i+1][0]-points[i][0])*u,y:points[i][1]+(points[i+1][1]-points[i][1])*u};};
+    events.pointerdown({clientX:points[0][0],clientY:points[0][1],pointerId:7,button:0});
     for(let k=1;k<=count;k++){
       game('advance(1/60)');
-      events.pointermove({clientX:x0+(x1-x0)*k/count,clientY:y+8*Math.sin(Math.PI*k/count),pointerId:7});
+      const {x,y}=at(k);events.pointermove({clientX:x,clientY:y,pointerId:7});
     }
-    if(lift)events.pointerup({clientX:x1,clientY:y,pointerId:7});
+    if(lift)events.pointerup({clientX:points.at(-1)[0],clientY:points.at(-1)[1],pointerId:7});
   };
   const middleCuts=()=>game('ropes.slice(6).map(rope=>rope.cut?1:0).join("")');
   const moved=()=>game('Math.hypot(rafts[2].x-level.rafts[2].x,rafts[2].y-level.rafts[2].y)');
   const play=()=>game('for(let i=0;i<600&&!outcome;i++)advance(1/60)');
-  for(const seconds of [.8,.3])for(const [x0,x1] of [[20,460],[460,20]])for(const y of [104,112]){
-    ready();stroke(x0,x1,y,seconds);
-    assert.equal(middleCuts(),'1111',`${seconds}s stroke from x=${x0} at y=${y}`);
+  for(const seconds of [.8,.3])for(const back of [false,true])for(const [lx,rx] of [[100,285],[125,300]]){
+    ready();stroke(route(lx,rx,back),seconds);
+    assert.equal(middleCuts(),'1111',`${seconds}s stroke, back ${back}, x ${lx}/${rx}`);
     // The banks really are cut apart in time (beyond the Cut-control window above).
     const span=game('Math.max(...ropes.slice(6).map(rope=>rope.cutAt))-Math.min(...ropes.slice(6).map(rope=>rope.cutAt))');
     assert.ok(span>(seconds>.5?.35:.1),'first-to-last cut '+span);
     play();
-    assert.equal(game('outcome'),'won',`${seconds}s stroke from x=${x0} at y=${y}`);
+    assert.equal(game('outcome'),'won',`${seconds}s stroke, back ${back}, x ${lx}/${rx}`);
   }
   // A partial stroke that stops mid-river: the right-bank ropes are cut, the left-bank ones
   // stay tied. The section holds while the finger is down and swings once it lifts.
-  ready();stroke(460,240,104,.4,false);
+  ready();stroke([[285,90],[285,152],[215,168]],.4,false);
   assert.equal(middleCuts(),'0011');
   game('for(let i=0;i<12;i++)advance(1/60)');
   assert.equal(moved(),0,'steady while the stroke goes on');
-  events.pointerup({clientX:240,clientY:104,pointerId:7});
+  events.pointerup({clientX:215,clientY:168,pointerId:7});
   game('for(let i=0;i<60;i++)advance(1/60)');
   assert.ok(moved()>30,'swings on the ropes left tied once the finger lifts');
   assert.equal(game('attachedLines(rafts[2]).map(rope=>rope.name).join()'),'Upper raft rope 1,Upper raft rope 2');
   play();
   assert.equal(game('outcome'),'','still hanging on its left-bank ropes');
   // Keeping the finger down does not keep the section steady for long.
-  ready();stroke(460,240,104,.3,false);
+  ready();stroke([[285,90],[285,152],[215,168]],.3,false);
   game('for(let i=0;i<30;i++)advance(1/60)');
   assert.equal(moved(),0);
   game(`for(let i=0;i<${Math.ceil(60*1.2)};i++)advance(1/60)`);
   assert.ok(moved()>30,'swings once swipeHoldTime has passed');
-  events.pointerup({clientX:240,clientY:104,pointerId:7});
+  events.pointerup({clientX:215,clientY:168,pointerId:7});
   // Released before its supports dock, the section still reaches its gap too early.
-  for(const [x0,x1] of [[20,460],[460,20]]){
-    game('startLevel(2)');stroke(x0,x1,108,.3);
+  for(const back of [false,true]){
+    game('startLevel(2)');stroke(route(110,290,back),.3);
     assert.equal(middleCuts(),'1111');
     play();
     assert.equal(game('outcome'),'lost');
@@ -1134,9 +1206,9 @@ for(const [stage,title,nextText] of [[3,'The sluice is working','Continue to Loc
   assert.equal(state(),'-d xe -e xe');
   assert.equal(game('groupCut.note.textContent'),'2 of 3 attached ropes selected.');
   const events=own.elements.get('canvas').events;
-  events.pointerdown({clientX:460,clientY:104,pointerId:11,button:0});
-  for(let k=1;k<=12;k++){game('advance(1/60)');events.pointermove({clientX:460-220*k/12,clientY:104,pointerId:11});}
-  events.pointerup({clientX:240,clientY:104,pointerId:11});
+  events.pointerdown({clientX:285,clientY:90,pointerId:11,button:0});
+  for(let k=1;k<=12;k++){game('advance(1/60)');events.pointermove({clientX:285,clientY:90+62*k/12,pointerId:11});}
+  events.pointerup({clientX:285,clientY:152,pointerId:11});
   assert.equal(game('ropes.slice(6).map(rope=>rope.cut?1:0).join("")'),'1011');
   assert.equal(state(),'-d xe -d -d');
   assert.equal(game('ropes.filter(rope=>rope.selected).map(rope=>rope.name).join()'),'Upper raft rope 2');
@@ -1203,9 +1275,9 @@ for(const [stage,title,nextText] of [[3,'The sluice is working','Continue to Loc
   const held=until('!next.hidden');
   assert.ok(Math.abs(held/60-game('level.payoffHold'))<.05,'held '+held/60+' s');
   // Boards without the polished treatment keep their old cut and dock feedback.
-  game('cleared=3;startLevel(2);cut(0);for(let i=0;i<30;i++)advance(1/60)');
+  game('cleared=4;startLevel(4);cut(0);for(let i=0;i<30;i++)advance(1/60)');
   assert.equal(game('effects.length+String(ropes[0].cutPoint)'),'0undefined');
-  assert.equal(game('levels.filter(board=>board.polished).map(board=>board.name).join()'),'Workshop,Bakery');
+  assert.equal(game('levels.filter(board=>board.polished).map(board=>board.name).join()'),'Workshop,Bakery,Mill,Sluice');
 }
 // Workshop art set: only the Workshop uses it, its images come from art/workshop, and
 // the bank fit keeps the painted door and window on the board. Until the images load

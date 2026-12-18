@@ -22,6 +22,9 @@ Adopting a level: set a flag like `dusk`, give it a raft sprite crop, and branch
 Workshop does (`drawRaft`, `drawRope`, `badge`, `drawGapMarkers`, `drawPier`). Reduced motion removes
 motion in every helper and keeps the still shading.
 
+## Mill (V4.2) - the Bakery's pipeline on its own banks
+`level.set:'mill'` selects `art/mill/mill-banks-v2.png` (source, kept) as `dist/art/mill/mill-banks.webp` (lossless, same size). `craftedReady()`/`craftedLayers()` pick the Bakery's or the Mill's prepared layers (`millReady()`: dusk grade, `waterlineShade`, `measureShore`, `buildIvy` over `millIvyAreas`); `drawBakeryBanks`, `drawDepth` and the lamp take the board's `bankLamp`. `pierEdge(flip)` lets the right landing reach differently (`pierRight`), `level.pierShore` places the pier contact water, `level.lanterns` the bridge lanterns, `current.center` the current's middle. The glints are the Workshop's street-lamp sprites. No waterwheel is drawn (`wheelPlan` reserves its space).
+
 ## Bakery (V3.5) - painted banks on the Workshop's components
 The Bakery opts in with `level.crafted` (`crafted()` is true for the Workshop's `dusk` too) and now draws its own painted
 banks, `art/bakery/bakery-banks.webp` (1122x1402, near-lossless WebP of `art/bakery/bakery-banks-v3.png`; earlier versions are kept locally, not versioned), placed whole at
@@ -50,3 +53,10 @@ reduced-motion comparison).
 V3.1: `VARIANT=baker python scripts/make-carpenter-sprites.py out.webp preview.png` builds the baker's sheet (same
 architecture, own palette, no hammer, soft white cap). A level picks its walker with `level.walker`/`level.walkerScale`
 (stride follows the scale). `buildIvy(banks,areas)` takes the level's own foliage areas (`bakeryIvyAreas`).
+
+
+## Mill wheel (V4.3)
+`drawMillWheel` is called from `drawWorld` before depth and mist. It renders into small scratch canvases (3 px per board unit)
+masked by `buildMillPit` polygons, so nothing is drawn outside the arch. Order: wall shadow, bearing, axle, wheel (rotation applied
+in circle space, then the ellipse), ambient shade, mask; then the race and the drops with their own masks. `drawBakeryWindow`,
+`drawBakeryDoorSpill` and `bakeryGlass` take optional glass/quad/spot arguments (defaults are the Bakery's), reused for the Mill.

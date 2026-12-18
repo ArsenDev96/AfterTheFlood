@@ -69,7 +69,18 @@ Builds on Workshop's rope lesson: a rope left tied keeps steering its raft, and 
 
 The outer rafts carry "1" badges and the middle section "2". The middle gap stays dim with "after both 1s", then "after 1 more", and clamps between the gaps show the outer rafts hold the middle section up. Releasing the middle section too early is explained as reaching its gap before both outer rafts had docked. Docking one support says the middle gap still needs the other; docking both says the middle gap is open. These lines never state a cut order. Once both supports have docked, a swipe that starts cutting the untouched middle section (`steadyInSwipe`) keeps it from swinging until the finger lifts, for at most 1.2 s (`swipeHoldTime`). One continuous stroke across all four middle ropes therefore releases it as a single cut would, whichever bank the stroke crosses first. A rope the stroke misses stays tied, and the section swings on it as soon as the finger lifts. Before the supports dock, and with the Cut buttons, nothing changes.
 
-Keyboard players can't cut four ropes inside that window one button at a time, so the cut controls also have a "Cut the middle section's ropes together" group (`cutTogether`). It has a checkbox for each of the middle section's ropes, labelled with its bank, and a "Cut selected ropes" button. The group is enabled only once both supports have docked; until then its note names the rafts it is waiting for. A ticked rope is marked on the board with a blue dashed band and a check tag. "Cut selected ropes" cuts every ticked rope on the same simulation step, and unticked ropes stay tied. Keyboard focus then moves to the next available checkbox, or to Continue after a win. The selection clears on restart, on a board change, and when a ticked rope is cut another way (its own Cut button or a swipe). The individual Cut buttons still work. On a win the watermill wheel speeds up with spray and foam (reduced motion shows the finished scene without the spin), then the panel offers Continue to Sluice.
+Keyboard players can't cut four ropes inside that window one button at a time, so the cut controls also have a "Cut the middle section's ropes together" group (`cutTogether`). It has a checkbox for each of the middle section's ropes, labelled with its bank, and a "Cut selected ropes" button. The group is enabled only once both supports have docked; until then its note names the rafts it is waiting for. A ticked rope is marked on the board with a blue dashed band and a check tag. "Cut selected ropes" cuts every ticked rope on the same simulation step, and unticked ropes stay tied. Keyboard focus then moves to the next available checkbox, or to Continue after a win. The selection clears on restart, on a board change, and when a ticked rope is cut another way (its own Cut button or a swipe). The individual Cut buttons still work. On a win the lanterns light as the walker crosses and he goes up to the mill door (reduced motion shows the finished scene), then the panel offers Continue to Sluice. The wheel's artwork is pending (see Mill art and geometry).
+
+### Mill art and geometry (V4.2)
+
+The Mill uses its own painted banks, `dist/art/mill/mill-banks.webp` (1122x1402, lossless WebP of `art/mill/mill-banks-v2.png`, which is kept as the source; the PNG has a genuinely transparent river, 56 % of its pixels at alpha 0, none half-way in the channel), placed whole at (0,0) with no cut, fit or stretch. It is drawn with the Bakery's components (`level.crafted`, `level.set:'mill'`): water plate, shore shadow, glints, ripples, banks, ivy, lamp, piers, depth, mist, rafts, ropes, brass fittings, bridge finish, lanterns and the walker. The Workshop and Bakery render pixel-identically (checked at rest and when won).
+
+- River (measured from the art's alpha): left shore x 62-89, right shore x 339-341 below y 60, so about x 68-340 above the bridge and 60-341 at it, centred on x 203 (`current.center`, where the current bends the rafts). The right quay is one straight coping column at x 347-356; the left bank is a house wall above y 125, so no post stands there.
+- Bridge: landings at x 68 (`pier`) and x 338 (`pierRight`, the right landing's own reach), three decks of halfWidth 45 at targets 113, 203 (middle) and 293. Lanterns at x 90, 146, 260, 316.
+- Posts (all on stone, left x 52-63, right x 347-353): left raft upper (59,205), (59,262), guide (52,354) just above the bank lantern, slack 40; right raft upper (349,200), (350,255), guide (353,354), slack 20, tied left of centre (lever -16) so it does not cross its upper ropes; the middle section's left (63,150), (62,190) and right (347,80), (348,130). Rafts start at (130,290) rot -.3, (275,270) rot .3 and, for the middle section, (203,130) rot .1, all on the water (`millQuay`, measured every 10 rows, keeps every swing off the walls).
+- Solution: cut each outer raft's two upper ropes (any order; its guide swings it into its gap), wait for both to dock, then free the middle section with one stroke across all four of its ropes (down across the two left ropes, across the river, up across the two right ropes), or the four Cut buttons ticked together. Cutting a guide, freeing the middle section early or letting one middle rope hold loses as before. With the Cut buttons one bank's ropes must follow the other's within 300 ms (left first) or 600 ms (right first).
+- Way in: from the bridge's right landing along y 484 to x 394, then up the cobbles (398,452), (406,416), (424,390), (443,376) to the door (457,367), clear of the posts (more than 40 px) and the millstone and sacks (x 400-438, y 282-352, 8 px or more). The carpenter sprite stands in for a miller at `walkerScale` .92, about 75 % of the door's height (the door is 100 px tall).
+- Waterwheel (not drawn): `level.wheelPlan`. Seen like the painted millstone, a disc turned about 55 degrees from the viewer, a tall ellipse 42 wide by 84 tall (rx 21, ry 42), centre (399,205), axle (413,205) on the mill's river-side wall, in the arched pit with its stepped stone parapet. Reserved rectangle x 376-424, y 160-252: at least 25 px from every post, over 120 px from the route, 36 px from the river. The pit's front stones and the hanging sign (x 397-434, y 214-249) must be drawn again from the banks art over the wheel, as the Bakery's table is (`wheelPlan.front`). `level.wheel`, the old procedural wheel, is gone, so nothing spins; the win lights the lanterns and warms the closed door.
 
 ## Sluice (fourth puzzle)
 
@@ -95,3 +106,42 @@ Each raft, its lock and its rope posts carry a letter and colour (A amber, B min
 - The chapter panel hangs from the top of the board, and only its text scrolls. Replay Locks and Replay from Workshop stay visible down to a 390×560 full-screen view. The list goes to two columns at 740 px tall or less.
 - Mill middle baseline (unchanged physics) with the Cut buttons: the middle seats if the second bank's ropes go within 300 ms of the first bank's (250 ms when the right bank goes first). By swipe, after both supports dock, one stroke across all four seats it in either direction. In headless Chrome at 390×844 and 360×740, 0.3–1.2 s strokes gave 170–820 ms between the first and last cut. `check-puzzles.cjs` pins both, and the keyboard group, so real phone attempts can be compared.
 - The board stays still under a swipe, on every board. A status line that gets shorter used to shorten the page, and on a page scrolled to the bottom the browser then scrolled up, sliding the board 13 px under the finger at 360×740. From the start of a swipe the page now keeps at least its current height (`steadyBoard` in `game.js`) until the board restarts or changes or the window resizes, so a shorter status leaves blank space below instead. A longer status only extends the page below the board. In the full-screen view the board is sized to the space the status leaves, so during a swipe its area also keeps its size. When the finger lifts, it fits the view again, about 6 px at 360×740, with the whole status in view.
+
+
+### Mill waterwheel and restoration (V4.3)
+- Art: `art/mill/mill-waterwheel.png` (1254x1254 RGBA, real transparency) -> `dist/art/mill/mill-waterwheel.webp` (lossless, 512 px,
+  cropped square about the hub, edge colour bled from the solid wood so no halo). Hub fitted at (623,643) of the source (inner-rim
+  circle fit, radius 423 px); paddle tips 252 px from the centre in the WebP.
+- Placement: hub (399,205), ellipse 42x84, axle (413,205) on the wall. The wheel is only seen through the arch's dark opening
+  (`millPitOpening`); jamb, arch ring, wall and hanging sign stay in front. Behind the disc: its shadow, the bearing plate on the wall
+  and the axle, seen through the spokes. Fixed ambient shade is laid on the finished wheel.
+- Rotation: turned in the circular source space, then squeezed to the ellipse, so the outline never changes. Still until the miller is
+  inside, then eases to 0.95 rad/s over 5.5 s (one paddle every 0.55 s) and keeps going under the card. Reduced motion: still.
+- Water: a localized race in the dark channel under the walkway (`millPitRace`, below y 237): the shared water plate in shade, rings,
+  foam, drops thrown by each paddle and drips from the rising paddles. Nothing reaches the paving. A drawn-in source channel would
+  need extra artwork (see limitations in the V4.3 report).
+- Miller: `VARIANT=miller` of `scripts/make-carpenter-sprites.py` -> `art/mill/mill-miller.webp`.
+- Sequence: lanterns light as he crosses; the door swings in as he arrives; windows warm; light spills on the cobbles; wheel starts;
+  the card appears 3.4 s after he is inside.
+- Sound (`audio.js`): `Sfx.mill(level)` beds (water off the paddles, stone rumble, hopper/beam activity), `Sfx.paddle` per paddle.
+
+### Mill waterwheel v2 (V4.4, static preview)
+Runtime art is now `mill-banks-v3.png` and `mill-waterwheel-v2.png` (originals kept in `art/mill/`). The wheel is the 3D painting at its own
+proportions: 62x100 board units (`millWheelPlan.scale` .1515 per WebP px), axle end face on the iron socket at (428,222). It is drawn inside the
+chamber (`millChamber`) with shadows, the chamber's dim light and floor water; the left jamb and front curb (`millRimFront`) are redrawn from the
+art over it. Rotation, paddle splashes and their sound are off (`millWheelSpins=false`) until the preview is approved. `millQuay` was re-measured
+from v3 (left bank up to 3.4 units further in, only near the top; right within 1).
+
+### Final Mill art
+`art/mill/mill-banks-final.png` -> `dist/art/mill/mill-banks.webp` (lossless). The wheel, axle and chamber water are part of it and static; no separate wheel, rotation, shadows, chamber water or wheel sounds are drawn. Shore vs `millQuay`: banks intrude at most 1.3 units on the left and 2.1 on the right (top row only, no rafts there); within the quay's 1-unit margin elsewhere.
+
+### Sluice on its own banks (V5.1)
+`art/sluice/sluice-banks-v1.png` (1122x1402 RGBA; the river is transparent, alpha <= 2 noise cleared) -> `dist/art/sluice/sluice-banks.webp` (lossless),
+placed whole at (0,0) as the Mill's banks are (`level.set 'sluice'`, `sluiceReady`, `sluiceLayers`). The painted winch and gears are static.
+- River: x about 62-342 at the gate, centre 203. `sluiceQuay` is measured from the art's alpha (as `millQuay`).
+- Gate (`level.gate`): x 203, y 305, `reach` 140 (arm length when closed, default 202 for the canal boards), `shore` [70,339], `strip` for its HUD. Period and
+  opening times are unchanged. One raft, halfWidth 50, start (203,149), target 203; deck faces at 153 and 253 (`pier` 153, `pierRight` 227, `pierStart` 58).
+- Ropes: posts (60,108) and (346,108) on the stone coping, 104 units long. Held by one rope the raft hangs clear of the gate; letting go then sends it
+  into the arm. A raft that is off-centre when it goes misses the dock (no automatic docking).
+- Keeper: `VARIANT=keeper make-carpenter-sprites.py` -> `sluice-keeper.webp`. Route along the deck, up the cobbles to the control house door at
+  (452,334); door, two windows and sill light are read off the art (`sluiceDoorSpec`, `sluiceWindows`, `sluiceThreshold`) and drawn by the Mill's door code.
