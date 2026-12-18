@@ -84,26 +84,26 @@ The Mill uses its own painted banks, `dist/art/mill/mill-banks.webp` (1122x1402,
 
 ## Sluice (fourth puzzle)
 
-A strip across the top of the board plots one gate cycle as how wide the gap is over time. It shows the state in words (CLOSED, OPENING, OPEN, CLOSING), hatches the closed stretches, labels the open plateau, and runs a pointer for now. While opening or closing, chevrons on the gate arms point the way the tips travel. Colour only repeats these cues. When the last rope goes, the status line gives the raft's time to the gate (about a second from the mooring), and a dashed tick marks that moment on the strip. A solid tick marks when the raft actually got there. After a loss, the retry shows the last attempt's tick hollow. Feedback separates:
+The Sluice is read from the gate itself (V5.3: the timing strip, and the V5.2 timer that replaced it, are gone). Beside the progress the state is given in words (GATE CLOSED, OPENING, OPEN, CLOSING, CROSSED) with a lamp dot in the lanterns' colour and arrows while the gate moves. On the board both leaves visibly slide in and out, each hand-wheel turns as its leaf moves, and an enclosed lantern on each gate mechanism shows the state: red and steady when closed, amber while opening, green when open, orange and blinking while closing. Colour only repeats the words and the moving leaves. When the last rope goes, the status line gives the raft's time to the gate (about a second from the mooring). Measured with both ropes cut together, a release from 0.1 s to 2.9 s into the 7.2 s cycle gets through: the last second of red, all of amber and the first 1.1 s of green. So the hint says to let it go once the lanterns turn amber, or early in the green, and every Sluice loss ends with the same kind of advice (`sluiceAdvice`); the retry line recalls only the cause. Feedback separates:
 - a loose raft reaching the closed gate (how long before it opened, or after it shut);
 - a raft caught by the closing arms (how long the gate had been closing);
 - a raft let go while resting on the closed gate;
 - a raft still held by a rope against the gate (not a loss);
 - a raft that got through but was pushed aside by a gate arm, or let go after hanging, and missed the dock.
 
-On a win the gate swings fully open and stays open, its lamps glow warm, calm water runs through, and the bridge lanterns light as the keeper crosses. Then the panel offers Continue to Locks. Gate timings and physics are unchanged; `gateState()` now reads `gateStateAt(t)` with the same numbers.
+On a win the gate winds fully open and stays open, its lanterns change from green to a warm candle glow, the river runs on through the open gate (no drawn arrows), and the bridge lanterns light as the keeper crosses. Then the panel offers Continue to Locks. Gate timings and physics are unchanged; `gateState()` now reads `gateStateAt(t)` with the same numbers.
 
 ## Locks (fifth puzzle) and the chapter screen
 
-Each raft, its lock and its rope posts carry a letter and colour (A amber, B mint). The posts get a ring and a letter tag. The feedback names the left or right raft and lock A or B independently, for example "The left raft is in lock A. The right raft is still out." The gate strip ticks carry the raft's letter. On a win a walkway lowers between the two rafts and the carpenter, baker and miller cross the finished bridge. The panel then becomes the chapter screen: a ticked list of the five restored places, Replay Locks, and Replay from Workshop. A save with all five boards cleared (`after-the-flood-cleared` = 5, including saves from before this screen existed) reopens on the restored Locks scene and this panel. Replaying any board never lowers the saved count.
+Each raft and its lock carry a letter and colour (A amber, B mint); since V6.1 the rope posts carry no tags (each raft's ropes run straight to its posts). The feedback names the left or right raft and lock A or B independently, for example "The left raft is in lock A. The right raft is still out." Since V6.1 the gate is read as on the Sluice (status words with a lamp dot, the moving leaves and their lanterns; no strip), and every Locks loss ends with the lantern advice. On a win a textured span lowers between the two rafts and the keeper, carpenter, baker and miller cross the finished bridge and go in at the lock-keeper's door (V6.2, see "Chapter I finale"). The panel then becomes the chapter screen: "The village is whole again.", a ticked list of the five restored places, Return to Chapter, Replay Locks, and Replay from Workshop. A save with all five boards cleared (`after-the-flood-cleared` = 5, including saves from before this screen existed) reopens on the restored Locks scene and this panel. Replaying any board never lowers the saved count.
 
 ## Phone playtest setup
 
 - Run on the computer: `node scripts/serve.cjs --lan`. It prints `http://<LAN address>:8080/` for each network adapter. Wi-Fi and Ethernet are listed first; WSL, Hyper-V and VM adapters are marked as virtual. Open that address on a phone on the same network. Without `--lan`, the server only accepts connections from this computer. Windows Firewall may ask once to allow Node.js on Private networks.
 - Over plain `http://` on the LAN the game plays normally. A browser may not offer its own install prompt there, because that needs a secure origin.
-- Gate state at a glance: the indicator above the board shows the state in large words, with an icon of the two arms (joined when closed, apart when open) and arrows while they move. The canvas strip shows only the timing curve, a pointer for now, and arrival marks: ◇ predicted, ● actual (with A/B on Locks), □ last attempt.
-- Canvas text a player has to read is drawn at 15–17 canvas units, at least 10.4 CSS px on a 360 px-wide phone. That covers the badges, the Locks rope tags, the "after 1" / "after both 1s" tags (now under the bridge) and the strip letters.
-- The chapter panel hangs from the top of the board, and only its text scrolls. Replay Locks and Replay from Workshop stay visible down to a 390×560 full-screen view. The list goes to two columns at 740 px tall or less.
+- Gate state at a glance: the Sluice and (since V6.1) the Locks show the state in words with a lamp dot (`.status-row.lamps`) and no timing curve; their gate leaves and lanterns carry the timing.
+- Canvas text a player has to read is drawn at 15–17 canvas units, at least 10.4 CSS px on a 360 px-wide phone. That covers the badges and the "after 1" / "after both 1s" tags (now under the bridge).
+- The chapter card (V6.2) sits in a dock that grows to hold it; the board gives up the room, so the heading, subtitle, the five places (two columns) and all three buttons show without scrolling at 360x740, 390x844 and 430x932.
 - Mill middle baseline (unchanged physics) with the Cut buttons: the middle seats if the second bank's ropes go within 300 ms of the first bank's (250 ms when the right bank goes first). By swipe, after both supports dock, one stroke across all four seats it in either direction. In headless Chrome at 390×844 and 360×740, 0.3–1.2 s strokes gave 170–820 ms between the first and last cut. `check-puzzles.cjs` pins both, and the keyboard group, so real phone attempts can be compared.
 - The board stays still under a swipe, on every board. A status line that gets shorter used to shorten the page, and on a page scrolled to the bottom the browser then scrolled up, sliding the board 13 px under the finger at 360×740. From the start of a swipe the page now keeps at least its current height (`steadyBoard` in `game.js`) until the board restarts or changes or the window resizes, so a shorter status leaves blank space below instead. A longer status only extends the page below the board. In the full-screen view the board is sized to the space the status leaves, so during a swipe its area also keeps its size. When the finger lifts, it fits the view again, about 6 px at 360×740, with the whole status in view.
 
@@ -145,3 +145,67 @@ placed whole at (0,0) as the Mill's banks are (`level.set 'sluice'`, `sluiceRead
   into the arm. A raft that is off-centre when it goes misses the dock (no automatic docking).
 - Keeper: `VARIANT=keeper make-carpenter-sprites.py` -> `sluice-keeper.webp`. Route along the deck, up the cobbles to the control house door at
   (452,334); door, two windows and sill light are read off the art (`sluiceDoorSpec`, `sluiceWindows`, `sluiceThreshold`) and drawn by the Mill's door code.
+
+### Sluice gate polish (V5.2)
+Drawing only: `level.gate` (its numbers, `reach`, `shore` and `strip`), `gateArmHalfWidth`, `resolveGate`, the ropes and the raft are unchanged. `drawSluice` hands
+the Sluice to `drawSluiceGate`; the Locks kept the plain arms, chevrons, strip and payoff arrows until V6.1.
+- Leaves (`sluiceLeafSprite`, `drawSluiceLeaf`): each arm is a timber leaf `reach` (140) long cut from `workshop-raft.webp`, toned with `toneTint` as the rafts and the
+  bridge decks are: one plank as its lit top (y gate.y-8 to -2.5) and two shaded planks as its downstream face (to gate.y+8), an iron rack along the top, four
+  riveted iron straps and an iron shoe on the leading edge (-9..9, as the old tip cap, so `tipCurls` still meets it). The leaf is drawn with its tip at the arm's tip
+  and clipped at the post, so opening slides it into the quay wall; it covers exactly the collision band. A soft shade lies on the water below it.
+- Mechanisms (`sluiceHead`, `sluiceHeadSprite`, `drawSluiceHead`): an oak headstock 20 x 37 (+6 face) on the coping at x 45.5-65.5 and 340.5-360.5, y 284-327,
+  mirrored about the gate's x, clear of the river (raft edge at x 67-68 / 339-340 at the gate). It has iron bands, the slot the leaf runs through, a cast shadow,
+  an iron hand-wheel (`drawSluiceWheel`, 2.6 half-turns from closed to open, the two in opposite directions) and a signal lantern standing on it
+  (`drawSluiceLantern`: the bridge lanterns' unlit sprite, 13 x 25, glass lit in `sluiceSignal` colours with a 14-unit halo; Closing blinks at 1.6 Hz, steady
+  under reduced motion). On a win the lanterns cross-fade to the lit sprite with `restored`.
+- Timer: removed in V5.3 (no `#gate-timer`, no strip on the board; `drawGateStrip` skips the Sluice). The status words keep a lamp dot (`.status-row.lamps`).
+- Gate water (V5.3): `gateContactState` follows the leaves as drawn (`sluiceOpening`, the cycle's opening or, after a win, wound fully open), fades the face ripple
+  and tip water by `ramp((span-10)/40)` as the leaves withdraw, and draws none once they are in. The tip water sits 4 units closer (`lead`), on the iron shoe,
+  which ends at the tip itself. The Locks kept the cycle's opening, no fade and no lead until V6.1.
+- Restoration: `drawGatePayoff` draws no chevrons on the Sluice; the river, contact water, keeper, door, windows and bridge lanterns are as before.
+
+### Locks on its own banks (V6.1)
+`art/locks/locks-banks-v1.png` (1122x1402 RGBA) -> `dist/art/locks/locks-banks.webp` (lossless, `exact`: every pixel and alpha value kept, including the
+river's alpha 1-2 noise), placed whole at (0,0) (`level.set 'locks'`, `locksReady`, `locksLayers`, `locksGlints`, `locksIvyAreas`). Water, shade, glints,
+mist and the bank lamp (`bankLamp`, the left wall lantern) are the crafted boards' renderer.
+- Shore: river x about 60-420 below y 118. `locksQuay` is measured from the art's alpha; down to y 105 the timber platform's corner brackets are the
+  walls. `channel` [61,417.5]. A sweep of 1,700 plays (each raft, every 0.2 s of the cycle, whole, partial and staggered cuts) found no raft outline
+  point on opaque art and none above y 116; the release window (cycle 0-2.4 s for all three ropes) is unchanged.
+- Ropes: all six posts on the platform's flat top (y 46-80): outer posts at y 70, centre posts at y 56 (each 16 / 14 units up from before), so the ropes
+  are 62.5 and 70.0 long. Rafts, eyes, targets and the gate (x 240, y 305, reach 202, period 6.8) are unchanged.
+- Gate: the Sluice's leaves, hand-wheels and lanterns (`leafGate()` covers both boards). The leaves run out of slots in the quay walls (`gate.shore`
+  [60,420]); the 22 units inside each wall are clipped (`leafHidden`). Each mechanism (`locksHead`, `drawLocksHead`) is a jamb at the wall face plus a
+  headstock 16 wide on the coping just upstream (x 44-60 / 420-436, y 245-281), clear of the painted winch, with the wheel and lantern on it. Gate water
+  fades as the leaves withdraw and none is left once they are in or the board is won; no river arrows after the win.
+- Bridge: the landings are cut from the raft art (`pier`/`pierRight` 116, `pierStart` 52), ending at each lock; on a win the span x 220-260
+  (`locksSpanSprite`, the middle planks of the raft art, `drawLocksSpan`) lowers onto both rafts' ends and carries the two inner lashing plates
+  (`bridgeJoint`). Three bridge lanterns (`lanterns` [84,240,396]); the middle one comes down with the span.
+- Removed: the gate strip and its marks (`drawGateStrip`, `gateStrip`, `ghostArrivals`), the plain arms and chevrons, and the rope tags (`drawRopeTag`).
+- Hold: since V6.2 the Locks' finale has its own order of events (`advanceParade`); the other boards keep their original hold.
+- Tests: `check-puzzles.cjs` "Locks geometry" pins the posts, rope lengths, deck, landings, and plays A-then-B and B-then-A wins, late and closed-gate
+  losses, ten partial-cut plans and hang-then-release, all kept on the water.
+
+### Chapter I finale (V6.2)
+On a Locks win the span comes down and the chapter's four people cross in their own sprites (`level.parade`, `drawParade`): the keeper
+leads, then the carpenter, the baker and the miller, at gaps of 46, 89 and 135 units along one route (in from beyond the left quay at
+x -40, along the deck at y 484, up onto the right quay and in at the lock-keeper's door at (461,462)), each in its own lane across the
+deck (closing as they leave it), at scale .9-.94 with a matching stride, pace 76 units/s. Feet plant as on the other boards (frame from
+distance walked), each casts a leaning shadow and takes the warm light of the lanterns and the doorway (`carpenterLight`), and each step
+sounds on wood or stone (`paradeFootsteps`; followers quieter). No procedural villagers are drawn on the Locks (`drawVillager` is left
+only as the one-figure stand-in other boards show until their walker sprite loads).
+- Order (`advanceParade`): the gate's lanterns turn to candlelight as before; the bridge lanterns come up as the keeper passes each, over
+  60 units of his walk (`level.lanternRamp`); the door (`locksDoorSpec`, hinged left, swing .37) opens over his last 40 units with its
+  sound and stays open, its light falls on the step and the end of the bridge, and each walker fades into the lit doorway. Once he is
+  in, the house wakes (`awake`, 2.6 s): the shutter latches, the restored cue, and the four shuttered windows warm one after another.
+  The painted windows all have closed shutters, so the light shows only through their seams and edge gaps (`shutterSeams`, read
+  from the art before the grade, with a soft glow) plus a little warmth on the wall (`drawShutterLight`). The card waits for the last
+  walker in and the lit windows, then `payoffHold` (1.4 s): about 11 s from the last dock.
+- Card: "The village is whole again." / "Five crossings restored. One village reunited.", the five places in two columns, then
+  Return to Chapter (opens the chapter's list of places, `ui.js`), Replay Locks and Replay from Workshop. For this card the dock
+  grows to hold it whole (`#app[data-finale]`, `showFinaleCard`) and the board gives up the room: nothing clips at 360x740,
+  390x844 or 430x932. The swipe line is hidden under it. Reduced motion and a reopened finished save show the scene finished.
+- Drawing state: every frame starts from the same canvas state (`resetDrawingState`: alpha, composite, filter, shadow, round line
+  caps, joins, dash). A board that never set a property used to draw with whatever the board before it had left; the reset uses the
+  values the Opening, Workshop, Bakery and Mill end their frames with, so their frames are unchanged and the Sluice always looks as
+  it does after the Mill.
+- Recording: `scripts/capture-locks.cjs` (genuine mouse strokes for both rafts, the whole finale and card, with audio).

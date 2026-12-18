@@ -18,7 +18,7 @@ const levelNav=document.querySelector('#levels');
 const objective=document.querySelector('#objective');
 const hint=document.querySelector('#hint');
 const next=document.querySelector('#next');
-const gateIndicator=document.querySelector('#gate-indicator');
+const gateIndicator=document.querySelector('#gate-indicator'),statusRow=document.querySelector('.status-row');
 const coachText=document.querySelector('#swipe-coach-text');
 const replayIntro=document.querySelector('#replay-intro');
 const chapterList=document.querySelector('#chapter-list');
@@ -26,6 +26,8 @@ const guideEl=document.querySelector('#guide');
 const locationEl=document.querySelector('#location');
 const chapterEl=document.querySelector('#chapter-label');
 const replayAction=document.querySelector('#replay-action');
+const returnChapter=document.querySelector('#return-chapter');
+const appView=document.querySelector('#app');
 // The header names the place, not the puzzle (the puzzle's own title stays in #objective for
 // screen readers).
 const placeNames={Workshop:'The Workshop',Bakery:'The Bakery',Mill:'The Old Mill',Sluice:'The Sluice Gate',Locks:'The Twin Locks',Opening:'The Crossing'};
@@ -67,6 +69,11 @@ const millQuay={step:10,bottom:452,margin:1,widest:89.0,narrowest:338.5,
 const sluiceQuay={step:10,bottom:452,margin:1,widest:89.8,narrowest:338.4,
   left:[89.8,86.4,88.1,87.3,82.1,84.3,86.4,89.0,89.4,89.0,81.5,77.4,77.9,77.9,77.0,76.1,77.0,77.4,75.3,77.0,75.7,74.0,74.4,72.3,73.6,72.7,72.3,70.2,71.0,70.6,68.4,66.7,65.9,65.5,66.3,66.3,64.6,64.6,65.5,66.7,66.3,65.9,65.7,64.6,64.2,62.9],
   right:[357.2,353.4,352.1,347.0,344.0,341.2,338.8,339.5,338.8,340.1,339.3,338.8,339.7,339.7,339.3,338.4,339.7,339.7,339.3,338.8,338.4,339.7,338.4,339.7,339.3,338.8,339.3,339.3,338.8,339.7,338.8,339.7,339.3,339.7,339.9,340.1,339.3,341.4,340.1,341.4,339.7,341.0,340.5,341.4,340.1,341.4]};
+// The Twin Locks' banks (locks-banks.webp): the water's edge, the narrowest within 5 rows of each 10th row (as measureShore reads
+// the alpha). Down to y 105 the timber platform spans the river; its corner brackets are the walls there (no raft goes above y 117).
+const locksQuay={step:10,bottom:452,margin:1,widest:74,narrowest:406,
+  left:[74,74,74,74,74,74,74,74,74,74,74,73.6,63.7,59.9,60.3,59.9,59.5,60.3,59.9,60.3,60.3,59.5,59.9,59.9,59.9,59.9,59,58.6,59.5,59.5,59.5,59.5,59.5,59.5,59,59.5,59.5,59.5,59.5,59.5,59.5,59.5,59.5,59.9,59.9,59.9],
+  right:[406,406,406,406,406,406,406,406,406,406,406,406,415.8,419.3,418.8,419.7,419.3,419.3,420.1,419.3,419.3,419.7,419.3,419.7,419.7,419.7,419.7,419.3,420.1,420.1,419.3,419.7,419.7,419.7,419.3,418.8,419.7,419.7,419.7,420.1,419.3,419.7,419.3,419.3,418.8,418]};
 const levels=[
   {
     current:{kind:'workshop',y:150},
@@ -208,7 +215,7 @@ const levels=[
     current:{kind:'sluice',y:140},
     name:'Sluice',title:'Pass the sluice gate',victory:'Through the gate and docked! The sluice keeper is crossing.',
     intro:'The gate opens and closes on a cycle. The raft has to reach it while the way is open.',
-    hint:'The strip above the river shows how wide the gate opens over its cycle. A loose raft takes about a second to reach the gate. On the strip, ◇ is when it will get there, ● when it did, and □ where your last raft got there.',
+    hint:'Watch the gate and the lanterns on its posts: red when it is shut, amber while it opens, green when it is open, flashing orange while it closes. A loose raft takes about a second to reach the gate, so let it go once the lanterns turn amber, or early in the green. Late in the green it meets the closing gate.',
     water:['#18364a','#337b7b','#1d4d56'],lamp:'#ffe19c',
     gate:{x:203,y:305,reach:140,shore:[70,339],strip:{x:100,y:24,w:232,h:22},period:7.2,opens:1.1,openAt:1.8,closes:4.05,closedAt:4.75},
     feedback:{rafts:['raft'],gaps:['the dock']},
@@ -229,26 +236,41 @@ const levels=[
     ]
   },
   {
+    // The Twin Locks' own painted banks (locks-banks.webp, from art/locks/locks-banks-v1.png, see "Locks" in the rendering section): the
+    // river is x 60-420 under a timber platform whose flat top (y 46-80) carries all six rope posts. The gate's numbers and cycle are the
+    // canal's (reach 202 from x 38 and 442); its leaves run out of slots in the quay walls (shore), so only the part over the water is seen.
+    // Rafts, targets and the gate line are unchanged; the posts moved 16 and 14 up onto the platform, so their ropes are that much longer.
     current:{kind:'sluice',y:140},
     name:'Locks',title:'Work the twin locks',victory:'Both locks are working! The village is crossing.',
     intro:'The left raft (A) belongs in lock A, the right raft (B) in lock B. Each has to reach the gate while it is open.',
-    hint:'Letters and colours match each raft to its ropes and its lock. Watch each raft’s angle as it hangs, and where the gate will be when it arrives: ◇ is when a loose raft will reach the gate, ● when it did, □ the last attempt.',
+    hint:'Letters and colours match each raft to its lock. Watch the gate and the lanterns on its posts: red when it is shut, amber while it opens, green when it is open, flashing orange while it closes. A loose raft takes about a second to reach the gate, so let each one go once the lanterns turn amber, or early in the green.',
     water:['#1f2d44','#347079','#223c4d'],lamp:'#f2d79c',
-    gate:{x:240,y:305,period:6.8,opens:1.0,openAt:1.7,closes:3.75,closedAt:4.45},
+    gate:{x:240,y:305,shore:[60,420],period:6.8,opens:1.0,openAt:1.7,closes:3.75,closedAt:4.45},
     feedback:{rafts:['left raft','right raft'],gaps:['lock A','lock B']},
     markers:['#ffd27f','#9fe6d6'], letters:['A','B'],
-    payoff:'locks', walkTo:420, walkers:3,
-    payoffTitle:'Chapter complete', payoffText:'The village is whole again. Replay any board from the list above; your progress is kept.',
+    payoff:'locks',
+    crafted:true, set:'locks', polished:true, payoffHold:1.4,
+    // The chapter's finale (V6.2, see "Locks: the finale"): the keeper leads the carpenter, the baker and the miller in from the left
+    // quay, over the whole crossing and into the lock-keeper's house on the right quay. Gaps are along the route, lanes across the deck.
+    parade:{route:[[-40,484],[428,484],[447,471],[461,462]], pace:76, walkers:[
+      {art:'keeper',gap:0,lane:0,scale:.92},{art:'carpenter',gap:46,lane:-3.5,scale:.93},
+      {art:'baker',gap:89,lane:2.5,scale:.9},{art:'miller',gap:135,lane:-1.5,scale:.94}]},
+    doorSpot:[456,430], lanternRamp:60,
+    // The landings reach from each quay to its lock (x 52-116 and 364-428); the short span between the locks (x 220-260) is lowered
+    // onto both rafts' ends once both are in, so the crossing is one deck. Its three lanterns stand on the landings and the span.
+    pier:116, pierRight:116, pierStart:52, pierShore:[60,420], span:[220,260], lanterns:[84,240,396],
+    channel:[61,417.5], bankLamp:{x:28.2,y:390.4}, quay:locksQuay,
+    payoffTitle:'The village is whole again.', payoffText:'Five crossings restored. One village reunited.',
     rafts:[
       {x:168,y:150,rotation:0,target:168,halfWidth:52,lines:[
-        say(hold('Left rope A',116,86,[-44,-18]),'its left rope','its outer ropes'),
-        say(hold('Centre rope A',168,70,[0,-24]),'its centre rope'),
-        say(hold('Right rope A',220,86,[44,-18]),'its right rope','its outer ropes')
+        say(hold('Left rope A',116,70,[-44,-18]),'its left rope','its outer ropes'),
+        say(hold('Centre rope A',168,56,[0,-24]),'its centre rope'),
+        say(hold('Right rope A',220,70,[44,-18]),'its right rope','its outer ropes')
       ]},
       {x:312,y:150,rotation:0,target:312,halfWidth:52,lines:[
-        say(hold('Left rope B',260,86,[-44,-18]),'its left rope','its outer ropes'),
-        say(hold('Centre rope B',312,70,[0,-24]),'its centre rope'),
-        say(hold('Right rope B',364,86,[44,-18]),'its right rope','its outer ropes')
+        say(hold('Left rope B',260,70,[-44,-18]),'its left rope','its outer ropes'),
+        say(hold('Centre rope B',312,56,[0,-24]),'its centre rope'),
+        say(hold('Right rope B',364,70,[44,-18]),'its right rope','its outer ropes')
       ]}
     ]
   }
@@ -274,7 +296,7 @@ const tutorialLevel={
     ] }
   ]
 };
-let stage=0, level, rafts, ropes, buttons, particles, pointer, lastPoint, trail, elapsed, outcome, crossed, entered=0, awake=0, smokeStart=null, soundOn=false;
+let stage=0, level, rafts, ropes, buttons, particles, pointer, lastPoint, trail, elapsed, outcome, crossed, entered=0, awake=0, parade=0, paradeSeen=[], paradeDone=false, smokeStart=null, soundOn=false;
 let cleared=0, accumulator=0, wake=[], foam=[], gateTime=0;
 let firstCutMade=false, tutorialDone=false, returning=false, restored=0, keyboardCut=false;
 let freshBoard=-1, lastLoss=null, wheelTurn=0, wheelSpeed=0, wheelRun=0, wheelTick=0, millDrops=[], millRipples=[];
@@ -283,9 +305,8 @@ let freshBoard=-1, lastLoss=null, wheelTurn=0, wheelSpeed=0, wheelRun=0, wheelTi
 let effects=[], lanternLitAt=[], payoffWait=0, stepSeen=-2, doorHeard=false, reopened=false, cueHeard=false, workshopHeard=false;
 // Mill, keyboard: the "cut together" group for the middle section (null on other boards).
 let groupCut=null;
-// Gate boards: when each loose raft reached the gate (cycle seconds), and the marks
-// from the last lost attempt, drawn hollow on the gate strip during the retry.
-let arrivals=[], ghostArrivals=[];
+// Gate boards: when each loose raft reached the gate (cycle seconds).
+let arrivals=[];
 // What every board looks like restored, for the chapter screen.
 const chapterLines=['Workshop reopened','Bakery open','Watermill running','Sluice gate working','Locks working'];
 try{
@@ -353,7 +374,6 @@ replayIntro.addEventListener('click',()=>startLevel(TUTORIAL));
 
 function startLevel(i){
   if(i!==TUTORIAL&&(i<0||i>=levels.length||i>cleared))return;
-  ghostArrivals=outcome==='lost'&&stage===i?arrivals:[];
   arrivals=[];
   stage=i;level=i===TUTORIAL?tutorialLevel:levels[i];setCarpenterRoute();
   if(pointer!=null&&canvas.hasPointerCapture(pointer))canvas.releasePointerCapture(pointer);
@@ -383,7 +403,7 @@ function startLevel(i){
   });
   groupCut=buildGroupCut();
   controls.replaceChildren(...buttons,...(groupCut?[groupCut.box]:[]));
-  pointer=null;keyboardCut=false;trail=[];particles=[];outcome='';crossed=0;entered=0;awake=0;smokeStart=null;restored=0;wheelTurn=0;wheelSpeed=wheelRun=wheelTick=0;millDrops=[];millRipples=[];elapsed=0;accumulator=0;wake=[];foam=[];
+  pointer=null;keyboardCut=false;trail=[];particles=[];outcome='';crossed=0;entered=0;awake=0;parade=0;paradeSeen=[];paradeDone=false;smokeStart=null;restored=0;wheelTurn=0;wheelSpeed=wheelRun=wheelTick=0;millDrops=[];millRipples=[];elapsed=0;accumulator=0;wake=[];foam=[];
   effects=[];lanternLitAt=[];payoffWait=0;
   stepSeen=-2;doorHeard=reopened=cueHeard=workshopHeard=false;fx('reset');
   delete board.dataset.result;
@@ -393,6 +413,7 @@ function startLevel(i){
   resultTitle.hidden=true;
   resultTitle.textContent='';
   chapterList.hidden=true;
+  showFinaleCard(false);
   setResetLabel('Restart');
   reset.classList.remove('primary');
   message.textContent=level.intro??'Guide the rafts into the marked gaps.';
@@ -404,6 +425,7 @@ function startLevel(i){
   if(locationEl)locationEl.textContent=placeNames[level.name]??level.name;
   if(chapterEl)chapterEl.textContent=level.tutorial?'PROLOGUE':'CHAPTER I';
   gateTime=0;gateIndicator.hidden=!level.gate;
+  statusRow?.classList?.toggle('lamps',leafGate());   // the Sluice's and the Locks' status words carry a lamp dot
   updateGateIndicator();
   next.hidden=true;
   next.textContent=level.tutorial?'Continue'
@@ -616,7 +638,7 @@ function missFeedback(raft,x){
     const why=raft.release?.hung
       ?`It was let go after hanging on ${raft.release.held}, and ${arm} pushed it aside`
       :`It got through the gate, but ${arm} pushed it aside`;
-    return {short,long:`${capital(short)}. ${why}.`};
+    return {short,long:withSluiceAdvice(`${capital(short)}. ${why}.`,raft.gateHit==='Closing'?'pushedClosing':'pushedOpening')};
   }
   if(raft.tether?.cut)
     return {short,long:`${capital(short)}. ${capital(raft.tether.say)} was gone, so nothing steered it in.`};
@@ -645,7 +667,7 @@ function finish(result,reason){
     }
     // Reduced motion: the carpenter is already home and the light already on.
     if(reducedMotion){
-      crossed=1;entered=1;awake=1;restored=1;presentPayoffResult();
+      crossed=1;entered=1;awake=1;restored=1;parade=paradeEnd();presentPayoffResult();
       if(level.entrance){cueHeard=workshopHeard=true;fx('restored');syncSceneAudio();}
     }
     return;
@@ -690,6 +712,7 @@ function presentPayoffResult(quiet=false){
   resultTitle.hidden=false;
   message.textContent=level.payoffText;
   const chapterEnd=stage===levels.length-1;
+  showFinaleCard(chapterEnd);
   chapterList.hidden=!chapterEnd;
   if(chapterEnd)chapterList.replaceChildren(...chapterLines.map(text=>{
     const item=document.createElement('li');item.textContent='✓ '+text;return item;
@@ -701,14 +724,22 @@ function presentPayoffResult(quiet=false){
   if(quiet)return;
   if(!level.polished)playTone(784,.46,'sine',.05);
   // The pressed Cut button is disabled by now, so keyboard players land on Continue.
-  if(keyboardCut)next.focus({preventScroll:true});
+  if(keyboardCut)(chapterEnd?returnChapter:next).focus({preventScroll:true});
+}
+// The chapter's last card (V6.2): it opens the way back to the chapter (Return to Chapter, the list of places) with the two replays
+// beside it, and the dock grows to hold it whole (#app[data-finale], see game.css). The swipe line has no place under it.
+function showFinaleCard(on){
+  if(appView){if(on)appView.dataset.finale='true';else delete appView.dataset.finale;}
+  if(returnChapter)returnChapter.hidden=!on;
+  next.classList.toggle('primary',!on);next.classList.toggle('quiet',on);
+  if(on&&guideEl)guideEl.dataset.show='false';
 }
 // A finished chapter reopens on the restored Locks scene and its completion panel.
 function showChapterComplete(){
   for(const raft of rafts){raft.x=raft.target;raft.y=bridgeY;raft.rotation=0;raft.phase='docked';}
   for(const rope of ropes){rope.cut=true;rope.stub=endpoint(rope);rope.cutAt=-9;}
   for(const button of buttons)button.disabled=true;
-  outcome='won';crossed=1;entered=1;awake=1;restored=1;
+  outcome='won';crossed=1;entered=1;awake=1;restored=1;parade=paradeEnd();
   showSwipeCoach(false);swipeToggle.disabled=true;
   updateProgress();updateGateIndicator();presentPayoffResult(true);
 }
@@ -983,26 +1014,39 @@ function gateEta(raft){
   return time;
 }
 const seconds=value=>value<.15?'a moment':value.toFixed(1)+' s';
+// The Sluice has no timing strip, so its losses end with what to watch for instead: its lanterns.
+// (A release from about a second before the gate opens until early in the open stretch gets through.)
+const sluiceAdvice={
+  pinned:'Keep it on its ropes until the lanterns turn amber.',
+  early:'It takes about a second to get there, so let it go once the lanterns turn amber.',
+  late:'Let it go once the lanterns turn amber, or early in the green.',
+  closing:'Let it go earlier: once the lanterns turn amber, or early in the green.',
+  pushedClosing:'Let it go a little earlier, while the lanterns are amber or newly green.',
+  pushedOpening:'Let it go a little later, so the gate is wider when it arrives.'
+};
+// The gates read from their leaves and lanterns alone (no timing strip): the Sluice's and the Locks'.
+const leafGate=()=>Boolean(level?.gate)&&['sluice','locks'].includes(level.set);
+const withSluiceAdvice=(text,kind)=>leafGate()?text+' '+sluiceAdvice[kind]:text;
 function closedGateLoss(raft){
   const gate=level.gate,name=raftName(raft);
   const hit=raft.arrival??{t:gateTime%gate.period,label:'Closed'};
   let short,long;
   if(raft.release?.againstGate){
     short=`the ${name} was resting against the closed gate when its last rope went`;
-    long=capital(short)+', so the current pinned it there.';
+    long=withSluiceAdvice(capital(short)+', so the current pinned it there.','pinned');
   }else if(hit.label==='Closed'){
     // Name the nearer gate event: just after it shut (late) or before it opened (early).
     const early=(gate.opens-hit.t+gate.period)%gate.period,late=(hit.t-gate.closedAt+gate.period)%gate.period;
     short=late<early
       ?`the ${name} reached the gate ${seconds(late)} after it had closed`
       :`the ${name} reached the closed gate ${seconds(early)} before it began to open`;
-    long=capital(short)+'.';
+    long=withSluiceAdvice(capital(short)+'.',late<early?'late':'early');
   }else if(hit.label==='Closing'){
     short=`the gate had been closing for ${seconds((hit.t-gate.closes+gate.period)%gate.period)} when the ${name} reached it`;
-    long=capital(short)+', and it shut against the raft.';
+    long=withSluiceAdvice(capital(short)+', and it shut against the raft.','closing');
   }else{
     short=`the ${name} was still at the gate when it closed`;
-    long=capital(short)+'.';
+    long=withSluiceAdvice(capital(short)+'.','closing');
   }
   lastLoss={stage,text:short};
   return long;
@@ -1064,18 +1108,26 @@ const canalRocks=[
   {side:1,edge:[[421.5,73],[420.5,76],[418,79],[417,82],[416,85],[415,88],[415.5,91],[415.5,94],[416,97],[417,100]]},
   {side:1,edge:[[420,209],[419.5,212],[418,215],[417.5,218],[417.5,221],[416,224],[415.5,227],[415.5,230],[415.5,233],[416,236],[417.5,239]]}
 ];
+// The Locks' banks have no such stones (the right one would break the water in mid-river there).
+const canalRocksOf=()=>level.set==='locks'?[]:canalRocks;
 const hash=n=>{const s=Math.sin(n*127.1+311.7)*43758.5453;return s-Math.floor(s);};
 // The gate as drawn by drawSluice: arm tips, the gap between them, and how exposed
 // (in open water, with a gap beside it) each tip is.
+// The Sluice follows the leaves as drawn (sluiceOpening: wound fully open after a win, whatever the cycle clock
+// says), fades all its gate water out as the leaves withdraw into the quay walls, and none is left once they are
+// in. Its iron shoe ends at the tip itself (the old cap reached 4 past it), so the tip water is drawn 4 closer.
+// The Locks' leaves are the same; theirs run on 22 units into the quay walls (gate.shore), so they fade by the part still over the water.
 function gateContactState(){
-  const gate=level.gate,{opening}=gateState(),span=gateArmHalfWidth(opening)*2;
+  const gate=level.gate,sluice=leafGate();
+  const opening=sluice?sluiceOpening():gateState().opening,span=gateArmHalfWidth(opening)*2;
   const lTip=gate.x-reachOf()+span,rTip=gate.x+reachOf()-span,gap=rTip-lTip;
+  const fade=sluice?ramp((span-leafHidden()-10)/40):1,lead=sluice?4:0;
   const tipStrength=side=>{
     if(span<=0)return 0;
     const [shoreL,shoreR]=gateShore(),inWater=side<0?lTip-shoreL:shoreR-rTip;
-    return ramp(gap/34)*ramp((inWater-6)/30);   // fades in as the gap forms, out onto the bank
+    return fade*ramp(gap/34)*ramp((inWater-6)/30);   // fades in as the gap forms, out onto the bank
   };
-  return {gate,opening,span,lTip,rTip,gap,tipStrength};
+  return {gate,opening,span,lTip,rTip,gap,tipStrength,fade,lead};
 }
 // Water speed relative to a raft, in the raft's own rotated frame. s~1 for a tied raft
 // with the current rushing past it, s~0 for one drifting at the current's speed.
@@ -1099,7 +1151,7 @@ function emitContactBubbles(dt){
     const g=gateContactState();
     for(const side of [-1,1]){
       const s=g.tipStrength(side);
-      if(s>.05&&chance(2.4*s))add((side<0?g.lTip:g.rTip)-side*3,g.gate.y+30,s);
+      if(s>.05&&chance(2.4*s))add((side<0?g.lTip:g.rTip)+side*g.lead-side*3,g.gate.y+30,s);
     }
   }
   for(const raft of rafts){
@@ -1113,7 +1165,7 @@ function emitContactBubbles(dt){
     }
   }
   for(const x of [pierEdge()+1,width-pierEdge(true)-1])if(chance(.8))add(x,498,.5);
-  for(const rock of canalRocks){
+  for(const rock of canalRocksOf()){
     const apex=rockApex(rock);
     if(chance(.45))add(apex[0]-rock.side*4,apex[1]+10,.4);
   }
@@ -1198,14 +1250,14 @@ function tipCurls(tipX,armY,dir,s,key){
 }
 function gateContact(){
   const g=gateContactState();
-  if(g.span<=0)return;
+  if(g.span<=0||g.fade<=0)return;
   const [L,R]=gateShore(),face=g.gate.y-8;
   // Closed: one continuous barrier across the joint. Otherwise each arm's face up to its tip.
   const spans=g.gap<=1?[[L+3,R-3]]:[[L+3,Math.min(g.lTip-3,R-3)],[Math.max(g.rTip+3,L+3),R-3]];
-  faceRipple(L-12,R+12,face,1-.35*g.opening,7,spans);
+  faceRipple(L-12,R+12,face,(1-.35*g.opening)*g.fade,7,spans);
   for(const side of [-1,1]){
     const s=g.tipStrength(side);
-    if(s>.02)tipCurls(side<0?g.lTip:g.rTip,g.gate.y,-side,s,side<0?11:23);
+    if(s>.02)tipCurls((side<0?g.lTip:g.rTip)+side*g.lead,g.gate.y,-side,s,side<0?11:23);
   }
 }
 // Bow water curling round one hull corner and a short way down the side, then breaking
@@ -1316,7 +1368,7 @@ function drawContactWater(){
     pierContact(pierEdge(side>0),side<0?shoreL:width-shoreR,side<0?61:67);
     ctx.restore();
   }
-  canalRocks.forEach((rock,i)=>rockContact(rock,i*13+5));
+  canalRocksOf().forEach((rock,i)=>rockContact(rock,i*13+5));
   if(level.wheel)wheelContact(level.wheel);
   if(level.gate)gateContact();
   rafts.forEach(raftContact);
@@ -1344,7 +1396,9 @@ function advance(dt){
     crossed=level.entrance?walkCarpenterBridge(dt):Math.min(1,crossed+dt*.62);
     if(level.wheel&&!reducedMotion)wheelTurn+=dt*(.6+3.4*crossed);   // the wheel spins up
     if(level.payoff==='mill')spinMillWheel(dt);
-    if(level.payoff&&crossed===1&&(restored<1||entered<1)){
+    // The Locks' finale has four walkers and its own order of events (advanceParade).
+    if(level.parade)advanceParade(dt);
+    else if(level.payoff&&crossed===1&&(restored<1||entered<1)){
       restored=Math.min(1,restored+dt*1.4);
       // The Workshop carpenter then climbs the quay and goes in; the panel waits for him.
       if(level.entrance)entered=walkCarpenterQuay(dt);
@@ -1429,6 +1483,7 @@ function watchRopeLoad(dt){
   }
 }
 function lanternWalker(){
+  if(level.parade)return paradeLead();
   if(level.entrance)return mix(carpenterPath[0][0],carpenterPath[1][0],crossed);
   return mix(70,level.walkTo??420,ease(crossed));
 }
@@ -1491,6 +1546,8 @@ const millArt={banks:document.createElement('img')};
 millArt.banks.src='./art/mill/mill-banks.webp';
 const sluiceArt={banks:document.createElement('img')};
 sluiceArt.banks.src='./art/sluice/sluice-banks.webp';
+const locksArt={banks:document.createElement('img')};
+locksArt.banks.src='./art/locks/locks-banks.webp';
 const workshopArt={};
 for(const [name,file] of [['water','water'],['banks','banks'],['raft','raft'],['doorway','doorway'],['glints','reference-glints'],['lanterns','bridge-lanterns']]){
   const image=document.createElement('img');
@@ -1691,10 +1748,10 @@ function skewedPath(shape){
 // board units around (cx,cy), it is cut to the banks' own alpha, then laid over the art with
 // `mode`. 'soft-light' keeps the stone and wood texture under it; 'lighter' only adds a trace.
 const lightScratch={};
-let bakeryLayers=null,millLayers=null,sluiceLayers=null;
-// The Bakery's and the Mill's prepared art (both are level.crafted; level.set names the Mill's).
-const craftedLayers=()=>level?.set==='mill'?millLayers:level?.set==='sluice'?sluiceLayers:bakeryLayers;
-const craftedReady=()=>level.set==='mill'?millReady():level.set==='sluice'?sluiceReady():bakeryReady();
+let bakeryLayers=null,millLayers=null,sluiceLayers=null,locksLayers=null;
+// The Bakery's, the Mill's, the Sluice's and the Locks' prepared art (all are level.crafted; level.set names the last three).
+const craftedLayers=()=>({mill:millLayers,sluice:sluiceLayers,locks:locksLayers})[level?.set]??bakeryLayers;
+const craftedReady=()=>level.set==='mill'?millReady():level.set==='sluice'?sluiceReady():level.set==='locks'?locksReady():bakeryReady();
 // The banks of the board in play (light on one board must never be cut to the other board's art).
 const activeBanks=()=>level?.dusk?workshopLayers?.banks:craftedLayers()?.banks;
 function lightOnBanks(key,cx,cy,r,paint,mode,alpha){
@@ -2551,20 +2608,68 @@ function drawBridgeFinish(){
   const settled=Math.max(...rafts.map(raft=>raft.settledAt??-9)),fade=reducedMotion?1:Math.max(0,Math.min(1,(elapsed-settled)/.6));
   // Every joint: pier to raft at each end, and raft to raft between them.
   const first=sorted[0],last=sorted.at(-1),joints=[first.target-first.halfWidth];
-  for(let i=0;i<sorted.length-1;i++)joints.push((sorted[i].target+sorted[i].halfWidth+sorted[i+1].target-sorted[i+1].halfWidth)/2);
+  // Where a board lays a span between two rafts (the Locks), the span carries those joints itself (drawLocksSpan).
+  if(!level.span)for(let i=0;i<sorted.length-1;i++)joints.push((sorted[i].target+sorted[i].halfWidth+sorted[i+1].target-sorted[i+1].halfWidth)/2);
   joints.push(last.target+last.halfWidth);
   ctx.save();ctx.globalAlpha=fade;
-  joints.forEach((jx,n)=>{
-    const outer=n===0||n===joints.length-1;
-    const g=ctx.createLinearGradient(jx-4,0,jx+4,0);
-    g.addColorStop(0,'rgba(3,10,14,0)');g.addColorStop(.5,'rgba(3,10,14,'+(outer?.3:.4)+')');g.addColorStop(1,'rgba(3,10,14,0)');
-    ctx.fillStyle=g;ctx.fillRect(jx-4,bridgeY-24,8,48);
-    for(const y of [bridgeY-17,bridgeY+17]){
-      rect(jx-6.5,y-2.6,13,5.2,1.6,'#2d2b28');
-      ctx.strokeStyle=brass.dark;ctx.lineWidth=.7;ctx.beginPath();ctx.roundRect(jx-6.5,y-2.6,13,5.2,1.6);ctx.stroke();
-      circle(jx-3.2,y,1.1,brass.light);circle(jx+3.2,y,1.1,brass.light);
-    }
-  });
+  joints.forEach((jx,n)=>bridgeJoint(jx,n===0||n===joints.length-1));
+  ctx.restore();
+}
+// A shadowed seam with an iron lashing plate across it at each end of the deck.
+function bridgeJoint(jx,outer,y0=bridgeY){
+  const g=ctx.createLinearGradient(jx-4,0,jx+4,0);
+  g.addColorStop(0,'rgba(3,10,14,0)');g.addColorStop(.5,'rgba(3,10,14,'+(outer?.3:.4)+')');g.addColorStop(1,'rgba(3,10,14,0)');
+  ctx.fillStyle=g;ctx.fillRect(jx-4,y0-24,8,48);
+  for(const y of [y0-17,y0+17]){
+    rect(jx-6.5,y-2.6,13,5.2,1.6,'#2d2b28');
+    ctx.strokeStyle=brass.dark;ctx.lineWidth=.7;ctx.beginPath();ctx.roundRect(jx-6.5,y-2.6,13,5.2,1.6);ctx.stroke();
+    circle(jx-3.2,y,1.1,brass.light);circle(jx+3.2,y,1.1,brass.light);
+  }
+}
+// --- Locks: the span between the locks -------------------------------------------------------------
+// The short deck from lock A to lock B (level.span), cut from the middle of the rafts' own planks as the landings are cut from their
+// ends: the same planks, grain, light and depth (56 units, like every deck of the crossing). Once both rafts are in it comes down onto
+// their ends (it slides in from just upstream as it fades up), and its two seams get the bridge's iron lashing plates.
+const spanSprites={};
+function locksSpanSprite(w){
+  const tone=level.tone||'dusk',key=w+'|'+tone;
+  if(spanSprites[key])return spanSprites[key];
+  const art=workshopArt.raft,S=2,h=56,perUnit=2063/176;
+  const body=document.createElement('canvas');body.width=Math.ceil(w*S);body.height=h*S;
+  const g=body.getContext('2d');g.imageSmoothingQuality='high';
+  g.drawImage(art,55+(88-w/2)*perUnit,133,w*perUnit,462,0,0,w*S,h*S);        // the middle of a raft: planks only
+  g.globalCompositeOperation='source-atop';
+  g.fillStyle=toneTint[tone];g.fillRect(0,0,body.width,body.height);
+  const top=g.createLinearGradient(0,0,0,3.5*S);top.addColorStop(0,'rgba(8,16,18,.42)');top.addColorStop(1,'rgba(8,16,18,0)');
+  g.fillStyle=top;g.fillRect(0,0,body.width,3.5*S);
+  const bottom=g.createLinearGradient(0,(h-4)*S,0,h*S);bottom.addColorStop(0,'rgba(8,16,18,0)');bottom.addColorStop(1,'rgba(8,16,18,.5)');
+  g.fillStyle=bottom;g.fillRect(0,(h-4)*S,body.width,4*S);
+  for(const [x0,x1] of [[0,2.5],[w,w-2.5]]){                                  // both sawn ends rest on a raft
+    const end=g.createLinearGradient(x0*S,0,x1*S,0);end.addColorStop(0,'rgba(8,16,18,.45)');end.addColorStop(1,'rgba(8,16,18,0)');
+    g.fillStyle=end;g.fillRect(Math.min(x0,x1)*S,0,2.5*S,body.height);
+  }
+  return spanSprites[key]={body,w,h};
+}
+// How far the span has come down: 0 before the win, 1 once it rests on both rafts.
+const spanDown=()=>outcome==='won'&&level.span?(reducedMotion?1:ramp(crossed/.3)):0;
+function drawLocksSpan(){
+  const down=spanDown();
+  if(down<=0)return;
+  const [a,b]=level.span,lift=(1-down)*26,y0=bridgeY-28-lift;
+  ctx.save();ctx.globalAlpha=down;
+  if(imageReady(workshopArt.raft)){
+    const sp=locksSpanSprite(b-a),scale=canvas.width/width;
+    ctx.save();ctx.shadowColor='rgba(2,13,19,.55)';ctx.shadowBlur=6*scale;ctx.shadowOffsetY=(4+lift*.4)*scale;
+    ctx.drawImage(sp.body,a,y0,sp.w,sp.h);ctx.restore();
+    ctx.drawImage(sp.body,a,y0,sp.w,sp.h);
+  }else{
+    rect(a,470-lift,b-a,23,3,'#15242b9c');
+    const deck=ctx.createLinearGradient(0,466-lift,0,486-lift);
+    deck.addColorStop(0,'#bd9067');deck.addColorStop(.57,'#987052');deck.addColorStop(1,'#75513e');
+    rect(a,466-lift,b-a,20,3,deck);
+    for(let x=a+7;x<b-1;x+=10)line(x,468-lift,x,484-lift,'#523d34',1.1);
+  }
+  for(const x of [a,b])bridgeJoint(x,false,bridgeY-lift);
   ctx.restore();
 }
 function drawRaft(raft){
@@ -2862,6 +2967,118 @@ function sluiceReady(){
   sluiceLayers={banks:c,water:seamlessWater(water),shade:waterlineShade(c),shore:measureShore(c),ivy:buildIvy(c,sluiceIvyAreas),glass};
   return sluiceLayers;
 }
+// --- Locks (level.crafted, level.set 'locks') -----------------------------------------------------
+// The Twin Locks' banks (locks-banks.webp, lossless from art/locks/locks-banks-v1.png, placed whole at (0,0), never stretched or
+// cropped): a timber platform across the top carrying the six rope posts, quays with a stair, a wall lantern, a winch and a door.
+// The same components as the Sluice: the Workshop's water, shore shadow and glints, the banks, piers, depth, mist, rafts and ropes.
+// The painted winch on the right quay is static; the gate's own mechanisms stand on the coping beside it (drawLocksHead).
+const locksIvyAreas=[
+  {x0:30,y0:0,x1:56,y1:36,amp:1.1},{x0:18,y0:106,x1:42,y1:146,amp:.9},{x0:0,y0:286,x1:28,y1:312,amp:.8},
+  {x0:436,y0:96,x1:468,y1:192,amp:.9},{x0:452,y0:318,x1:480,y1:368,amp:1},{x0:462,y0:462,x1:480,y1:496,amp:1}
+];
+// The wall lantern's light on the water, the street lamp's sprites a little further out (the lantern hangs 31 units from the edge).
+const locksGlints=[
+  {sprite:'bankUpper',x:68,y:369,width:54,height:90,alpha:.8},
+  {sprite:'bankLower',x:68,y:500,width:52,height:90,alpha:.8},
+];
+function locksReady(){
+  if(locksLayers)return locksLayers;
+  const banks=locksArt.banks,water=workshopArt.water;
+  if(!imageReady(banks)||!imageReady(water))return null;
+  const c=document.createElement('canvas');c.width=banks.naturalWidth;c.height=banks.naturalHeight;
+  c.getContext('2d').drawImage(banks,0,0);
+  const shutters=locksShutters.map(quad=>shutterSeams(c,quad));   // read from the painted colours, before the grade
+  duskGrade(c);
+  locksLayers={banks:c,water:seamlessWater(water),shade:waterlineShade(c),shore:measureShore(c),ivy:buildIvy(c,locksIvyAreas),shutters};
+  return locksLayers;
+}
+// The lock-keeper's house and the village around the Locks, read off locks-banks.webp in board units. The door is hinged on its left
+// (the strap hinges) and swings in as the keeper comes to it; every window is painted with its shutters closed, so when the houses
+// wake their lamplight shows only where it would: in the seams between the shutter boards and round their edges, with a little
+// warmth on the wall beside each. Listed in the order they light, from the keeper's house outwards.
+const locksDoor=[[445,375],[449,370],[455,367.5],[462,367.5],[468,371],[472,376],[474,382],[474,466],[445,456]];
+const locksHinge={x:445,skew:-.32,swing:.37};
+const locksThreshold={x:455,y:458};
+const locksDoorSpec={door:locksDoor,hinge:locksHinge,box:[443,365,33,103],room:[462,440,50],floor:[436,466],arch:[365,394],archH:30,reveal:[445,452]};
+const locksShutters=[
+  [[468,265],[480,272],[480,313],[468,306]],
+  [[457.5,60],[473,71],[473,117],[457.5,106]],
+  [[0,405],[14,397.5],[14,452],[0,460]],
+  [[5,77],[26,65],[26,111],[5,123]]
+];
+// The light behind a shutter, at the art's resolution: the seams and edge gaps are the pixels darker than the boards around them,
+// cut to the shutter's outline; they are filled once with the warm light of a room, brightest low and in the middle.
+function shutterSeams(banks,quad){
+  const k=banks.width/width,xs=quad.map(p=>p[0]),ys=quad.map(p=>p[1]);
+  const x0=Math.max(0,Math.floor(Math.min(...xs)*k)),y0=Math.max(0,Math.floor(Math.min(...ys)*k));
+  const w=Math.min(banks.width,Math.ceil(Math.max(...xs)*k))-x0,h=Math.min(banks.height,Math.ceil(Math.max(...ys)*k))-y0;
+  let source;
+  try{source=banks.getContext('2d').getImageData(x0,y0,w,h).data;}catch{return null;}
+  const lum=new Float32Array(w*h);
+  for(let i=0;i<w*h;i++)lum[i]=.3*source[i*4]+.59*source[i*4+1]+.11*source[i*4+2];
+  // A gap is darker than the boards either side of it (compared along the row), and it runs up and down the shutter: averaging
+  // along the column keeps the long vertical gaps and the edge gaps, and lets the short dark edges of the iron straps fall away.
+  const clamp=v=>Math.max(0,Math.min(1,v)),r=3,dark=new Float32Array(w*h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    let sum=0,n=0;
+    for(let dx=-r;dx<=r;dx++){const X=x+dx;if(X>=0&&X<w){sum+=lum[y*w+X];n++;}}
+    const i=y*w+x;dark[i]=clamp((sum/n-lum[i]-3)/10)*clamp((44-lum[i])/20);
+  }
+  const out=document.createElement('canvas');out.width=w;out.height=h;
+  const g=out.getContext('2d'),image=g.createImageData(w,h),d=image.data,v=4;
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    let sum=0,n=0;
+    for(let dy=-v;dy<=v;dy++){const Y=y+dy;if(Y>=0&&Y<h){sum+=dark[Y*w+x];n++;}}
+    const i=y*w+x,seam=Math.min(dark[i],clamp(sum/n*1.6));
+    d[i*4]=255;d[i*4+1]=178;d[i*4+2]=92;d[i*4+3]=255*seam;
+  }
+  g.putImageData(image,0,0);
+  g.globalCompositeOperation='source-atop';
+  const room=g.createRadialGradient(w*.5,h*.62,1,w*.5,h*.55,Math.max(w,h)*.7);
+  room.addColorStop(0,'#ffe2a6');room.addColorStop(.5,'#ffb35e');room.addColorStop(1,'#c9662a');
+  g.fillStyle=room;g.fillRect(0,0,w,h);
+  g.globalCompositeOperation='destination-in';g.setTransform(k,0,0,k,-x0,-y0);
+  tracePath(g,quad);g.fill();
+  // The same light spread a few pixels (a box blur, once): the glow round the slits that keeps them legible on a phone.
+  const pad=8,gw=w+2*pad,gh=h+2*pad,glow=document.createElement('canvas');glow.width=gw;glow.height=gh;
+  const gg=glow.getContext('2d');gg.drawImage(out,pad,pad);
+  let px;try{px=gg.getImageData(0,0,gw,gh);}catch{return {canvas:out,x:x0/k,y:y0/k,w:w/k,h:h/k};}
+  const src=px.data,tmp=new Float32Array(gw*gh*4),b=4;
+  for(let pass=0;pass<2;pass++)for(let y=0;y<gh;y++)for(let x=0;x<gw;x++)for(let c=0;c<4;c++){
+    let sum=0;
+    for(let t=-b;t<=b;t++){const X=pass?x:x+t,Y=pass?y+t:y;if(X>=0&&Y>=0&&X<gw&&Y<gh)sum+=pass?tmp[(Y*gw+X)*4+c]:src[(Y*gw+X)*4+c];}
+    if(pass)src[(y*gw+x)*4+c]=sum/(2*b+1);else tmp[(y*gw+x)*4+c]=sum/(2*b+1);
+  }
+  gg.putImageData(px,0,0);
+  return {canvas:out,glow,x:x0/k,y:y0/k,w:w/k,h:h/k,pad:pad/k};
+}
+// One shuttered window waking: light through its seams, and a soft warmth on the stone round it.
+function drawShutterLight(lit,seams,quad,i){
+  if(!seams||lit<=0)return;
+  const a=ease(Math.min(1,lit)),live=1+.07*flicker(21+i,.8);
+  const cx=quad.reduce((s,p)=>s+p[0],0)/4,cy=quad.reduce((s,p)=>s+p[1],0)/4;
+  lightOnBanks('lk-shutter-'+i,cx,cy,36,c=>{
+    const g=c.createRadialGradient(cx,cy,4,cx,cy,34);
+    g.addColorStop(0,'#ffb86a90');g.addColorStop(.45,'#ff9a4430');g.addColorStop(1,'#ff9a4400');
+    c.fillStyle=g;c.fillRect(cx-36,cy-36,72,72);
+  },'soft-light',.8*a*live);
+  ctx.save();
+  ctx.globalCompositeOperation='screen';
+  if(seams.glow){ctx.globalAlpha=Math.min(1,.9*a*live);ctx.drawImage(seams.glow,seams.x-seams.pad,seams.y-seams.pad,seams.w+2*seams.pad,seams.h+2*seams.pad);}
+  ctx.globalAlpha=Math.min(1,.8*a*live);
+  ctx.drawImage(seams.canvas,seams.x,seams.y,seams.w,seams.h);
+  ctx.restore();
+}
+// The restored Locks, in order: the lanterns light as the keeper passes (drawWorkshopBridgeLanterns), the door swings in as he
+// reaches it and its light falls on the step, then the shutters warm one after another (awake, see advanceParade).
+function drawLocksHouse(){
+  if(level.set!=='locks'||outcome!=='won')return;
+  const open=locksDoorOpen();
+  drawMillDoor(open,locksDoorSpec,locksLayers?.banks);
+  drawBakeryDoorSpill(open,locksThreshold);
+  const seams=locksLayers?.shutters;
+  if(seams)seams.forEach((s,i)=>drawShutterLight(ramp(awake*1.7-i*.24),s,locksShutters[i],i));
+}
 // The restored house, in order: the bridge lanterns light as the keeper crosses (drawGatePayoff), the door swings in as he reaches it,
 // light falls on the cobbles, then the windows warm.
 function drawSluiceHouse(){
@@ -2922,7 +3139,7 @@ function drawBakeryGlints(){
   if(!imageReady(workshopArt.glints))return;
   const won=outcome==='won'&&level.crafted,walker=won?lanternWalker():0;
   const firstBridgeLight=won?lanternLevel(bridgeLampXs()[0],walker):0;
-  for(const piece of bakeryGlints){
+  for(const piece of level.set==='locks'?locksGlints:bakeryGlints){
     const strength=piece.sprite==='bankLower'?1-.7*firstBridgeLight:1;
     drawGlintSprite({...piece,alpha:piece.alpha*strength*(1+.03*flicker(0,.8))});
   }
@@ -3159,32 +3376,15 @@ function drawMillPayoff(){
   if(glass)glass.forEach((g,i)=>drawBakeryWindow(ramp(awake*1.5-i*.35),g,millWindows[i],'mill'+i));
 }
 function drawPayoff(){
-  drawBakeryPayoff();drawMillPayoff();drawWorkshopPayoff();drawGatePayoff();drawSluiceHouse();
+  drawBakeryPayoff();drawMillPayoff();drawWorkshopPayoff();drawGatePayoff();drawSluiceHouse();drawLocksHouse();
 }
-// Sluice and Locks payoff: calm water running through the open gate, the bridge
-// lanterns lighting as the villagers pass, and on Locks a walkway lowered between the
-// two rafts so the crossing is whole. Reduced motion shows it finished and still.
+// Sluice and Locks payoff: the gate winds open (drawSluiceGate) and the river itself shows the restored flow (no drawn
+// arrows); the bridge lanterns light as the villagers pass, and on Locks the span comes down between the two rafts so
+// the crossing is whole. Reduced motion shows it finished and still.
 function drawGatePayoff(){
   if(!['sluice','locks'].includes(level.payoff)||outcome!=='won')return;
-  const show=reducedMotion?1:ramp(crossed*2),gate=level.gate;
-  const lanes=level.lanes??(level.payoff==='locks'?[168,240,312]:[204,240,276]);
-  for(let row=0;row<5;row++){
-    const travel=(row*24+(reducedMotion?0:elapsed*36))%120,y=gate.y+30+travel;
-    const fade=Math.sin(Math.PI*travel/120)*show*.55;
-    ctx.globalAlpha=fade;
-    for(const x of lanes){line(x-8,y-4,x,y+3,'#d9f4ec',2);line(x+8,y-4,x,y+3,'#d9f4ec',2);}
-  }
   ctx.globalAlpha=1;
-  if(level.payoff==='locks'){
-    const down=reducedMotion?1:ramp(crossed/.3),lift=(1-down)*26;
-    ctx.globalAlpha=down;
-    rect(217,470-lift,46,23,3,'#15242b9c');
-    const deck=ctx.createLinearGradient(0,466-lift,0,486-lift);
-    deck.addColorStop(0,'#bd9067');deck.addColorStop(.57,'#987052');deck.addColorStop(1,'#75513e');
-    rect(217,466-lift,46,20,3,deck);
-    for(let x=224;x<262;x+=10)line(x,468-lift,x,484-lift,'#523d34',1.1);
-    ctx.globalAlpha=1;
-  }
+  if(level.span)drawLocksSpan();
   drawBridgeLanterns();
 }
 function drawWorkshopPayoff(){
@@ -3264,12 +3464,15 @@ function drawBridgeLanterns(){
   });
 }
 function drawWorkshopBridgeLanterns(walker){
-  const art=workshopArt.lanterns,base=bridgeY-15;
+  const art=workshopArt.lanterns;
   bridgeLampXs().forEach((x,i)=>{
+    // A lantern on the Locks' span comes down with it (it is lit only once the span is down: the walkers reach it later).
+    const onSpan=level.span&&x>level.span[0]&&x<level.span[1],down=onSpan?spanDown():1,base=bridgeY-15-(1-down)*26;
+    if(down<=0)return;
     const lit=lanternLevel(x,walker);
     const ignition=lanternLitAt[i];
     const flare=ignition==null?0:Math.exp(-(elapsed-ignition)*5);
-    ctx.save();
+    ctx.save();if(down<1)ctx.globalAlpha=down;
     ctx.translate(x,base);
     ctx.scale(1,.55);
     const shade=ctx.createRadialGradient(0,0,1,0,0,9);
@@ -3291,7 +3494,7 @@ function drawWorkshopBridgeLanterns(walker){
       drawLanternHead(x,base-12,lit,1.05);
       return;
     }
-    ctx.save();
+    ctx.save();if(down<1)ctx.globalAlpha=down;
     if(lit<1)ctx.drawImage(art,...workshopLanternSprites[0],x-8,base-30,16,31);
     if(lit>0){
       ctx.globalAlpha=lit;
@@ -3310,7 +3513,8 @@ function drawWorkshopBridgeLanterns(walker){
     ctx.restore();
   });
 }
-const lanternLevel=(x,walker=lanternWalker())=>reducedMotion?1:ramp((walker-x+10)/26);
+// level.lanternRamp: over how many units of the leader's walk a lantern comes up (the Locks' finale lights them more slowly).
+const lanternLevel=(x,walker=lanternWalker())=>reducedMotion?1:ramp((walker-x+10)/(level?.lanternRamp??26));
 // A rope ticked in the "cut together" group: a cool dashed band along it and a check
 // mark near its post, distinct from the warm glow of a rope that is pulling.
 function drawSelected(rope,end){
@@ -3483,103 +3687,246 @@ function drawTutorialGap(){
     line(x-6,y-5,x,y+1,'#ffe1a4c7',2.4);line(x+6,y-5,x,y+1,'#ffe1a4c7',2.4);
   }
 }
-function drawSluice(){
-  if(!level.gate)return;
-  const gate=level.gate,state=gateState(),won=outcome==='won';
-  // On a win the gate swings fully open and stays open: the sluice is working again.
-  const opening=won?Math.max(state.opening,reducedMotion?1:ramp(crossed*2.5)):state.opening;
-  const label=won?'Open':state.label;
-  const span=gateArmHalfWidth(opening)*2;
-  const lamp=won?'#ffd98f':gateLampColor(label);
-  for(const side of [-1,1]){
-    const post=gate.x+side*reachOf();
-    if(span>0){
-      const tip=post-side*span,left=Math.min(post,tip);
-      rect(left,gate.y-3,span,18,5,'#101c25b8');
-      rect(left,gate.y-8,span,15,4,'#563b35');
-      line(post,gate.y-5,tip,gate.y-5,'#b78865',4);
-      line(post,gate.y+3,tip,gate.y+3,'#785545',3);
-      for(let x=left+8;x<left+span-3;x+=13)line(x,gate.y-6,x,gate.y+4,'#dfb48145',1.2);
-      rect(tip-4,gate.y-9,8,18,3,'#d8af72');
-      // Moving arms carry chevrons pointing the way their tips travel.
-      if(!won&&(label==='Opening'||label==='Closing')&&span>34){
-        const toward=label==='Opening'?side:-side;
-        for(const step of [14,26]){
-          const x=tip+side*step;
-          line(x-toward*3,gate.y-5,x+toward*3,gate.y+1,'#1b1412',4);line(x-toward*3,gate.y+7,x+toward*3,gate.y+1,'#1b1412',4);
-          line(x-toward*3,gate.y-5,x+toward*3,gate.y+1,'#fff1cf',2);line(x-toward*3,gate.y+7,x+toward*3,gate.y+1,'#fff1cf',2);
-        }
-      }
-    }
-    rect(post-11,gate.y-19,22,40,5,'#362d31');
-    rect(post-9,gate.y-20,17,30,4,'#7b6760');
-    line(post-6,gate.y+5,post+4,gate.y+5,'#ae9884',2);
-    circle(post,gate.y-12,7,'#302e3a');
-    circle(post,gate.y-12,4,lamp);
-    const halo=ctx.createRadialGradient(post,gate.y-12,1,post,gate.y-12,12);
-    halo.addColorStop(0,lamp+'9e');halo.addColorStop(1,lamp+'00');
-    circle(post,gate.y-12,12,halo);
-    if(won&&restored>0){
-      ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=restored;
-      const glow=ctx.createRadialGradient(post,gate.y-12,1,post,gate.y-12,34);
-      glow.addColorStop(0,'#ffd98f90');glow.addColorStop(1,'#ffd98f00');
-      circle(post,gate.y-12,34,glow);ctx.restore();
+// --- Sluice gate (V5.2, level.set 'sluice'; the Locks' since V6.1, see locksHead) ------------------------
+// Each arm is a timber leaf made from the rafts' own planks (workshop-raft.webp, toned as the rafts and the
+// bridge decks are), strapped and shod with dark iron. It slides out of a slot in the quay wall beneath an
+// oak headstock standing on the coping, which carries the iron hand-wheel that winds it (turning with the
+// gate) and a small enclosed signal lantern (the bridge lanterns' own unlit sprite) whose light gives the
+// state. Only the drawing is new: the leaf covers exactly the collision band (gate.y-8 to gate.y+8, from its
+// post to its tip) and the tip's iron shoe spans -9..9 as the old cap did, so the contact water still meets it.
+const sluiceSignal={
+  Closed:{core:'#ffb59a',glow:'#e8402c'},
+  Closing:{core:'#ffd2a0',glow:'#ff7a1e'},   // blinks: the warning before it shuts
+  Opening:{core:'#fff3c0',glow:'#f7bd2e'},
+  Open:{core:'#e2ffd8',glow:'#3fcf6a'}
+};
+const sluiceHead={inner:65.5,w:20,top:-21,depth:37,face:6};   // left bank; the right one is mirrored about the gate's x
+// The Locks (the same leaves, lanterns and wheels): the winch painted on the right quay stands on the gate's line, so each mechanism is
+// split along the coping. At the wall face a jamb (an iron-banded oak post, 5.5 wide) holds the slot the leaf runs out of; just
+// upstream of it a headstock block carries the hand-wheel (radius 7) and the signal lantern. Both stand on the coping stones at
+// x 44-60 and 420-436 (y 245-317 with the gate at 305), clear of the river and of the winch (x 426 and beyond, y 278-330).
+// The leaves are clipped at the wall (gate.shore); the 22 units of each that run on into the wall when it is shut are never seen.
+const locksHead={w:16,top:-60,depth:31,face:5,jamb:{w:5.5,top:-29,bottom:12},wheel:{dy:-36,r:7}};
+const leafHidden=()=>level.set==='locks'?Math.max(0,level.gate.shore[0]-(level.gate.x-reachOf())):0;
+const sluiceLeafArt={},sluiceHeadArt={};
+function sluiceLeafSprite(){
+  const S=3,L=reachOf(),H=18,top=6.5;   // rows 1..17 are the leaf: its top 1..6.5, its downstream face 6.5..17
+  if(sluiceLeafArt[L])return sluiceLeafArt[L];
+  const art=workshopArt.raft;
+  if(!imageReady(art))return null;
+  const c=document.createElement('canvas');c.width=Math.ceil(L*S);c.height=H*S;
+  const g=c.getContext('2d');g.imageSmoothingQuality='high';g.scale(S,S);
+  g.drawImage(art,420,270,1330,88,0,1,L,top-1);          // one plank seen from above
+  g.drawImage(art,420,168,1330,192,0,top,L,17-top);      // two planks and their seam, facing downstream
+  g.globalCompositeOperation='source-atop';
+  g.fillStyle=toneTint[level.tone||'dusk'];g.fillRect(0,0,L,H);
+  g.fillStyle='rgba(255,224,176,.1)';g.fillRect(0,1,L,top-1);
+  const face=g.createLinearGradient(0,top,0,17);
+  face.addColorStop(0,'rgba(18,11,8,.5)');face.addColorStop(.6,'rgba(10,12,14,.6)');face.addColorStop(1,'rgba(4,18,22,.78)');
+  g.fillStyle=face;g.fillRect(0,top,L,17-top);
+  g.globalCompositeOperation='source-over';
+  g.fillStyle='rgba(236,204,150,.4)';g.fillRect(0,1,L,.45);              // upstream arris
+  g.fillStyle='rgba(236,204,150,.3)';g.fillRect(0,top-.4,L,.4);          // the edge between top and face
+  g.fillStyle='rgba(8,6,5,.5)';g.fillRect(0,top,L,.5);
+  // The iron rack the hand-wheel's pinion drives, along the top's middle.
+  g.fillStyle='rgba(10,8,7,.55)';g.fillRect(2,3.15,L-8,1.5);
+  g.fillStyle='#3b342f';g.fillRect(2,2.9,L-8,1.3);
+  for(let x=3;x<L-7;x+=1.6){g.fillStyle='rgba(176,156,126,.5)';g.fillRect(x,2.95,.55,.5);}
+  // Iron straps over the top and down the face, riveted; they slide with the leaf.
+  for(let d=12;d<L-6;d+=36){                              // every 36 from the tip (four on the Sluice's 140)
+    const x=L-d;
+    g.fillStyle='#37302b';g.fillRect(x-1.8,1,3.6,top-1);
+    g.fillStyle='#211d1b';g.fillRect(x-1.8,top,3.6,17-top);
+    g.fillStyle='rgba(196,172,134,.38)';g.fillRect(x-1.8,1,.45,16);
+    g.fillStyle='rgba(0,0,0,.4)';g.fillRect(x+1.35,1,.45,16);
+    for(const y of [3.6,9.6,14.2]){
+      g.fillStyle='#16130f';g.beginPath();g.arc(x+.15,y+.2,.78,0,Math.PI*2);g.fill();
+      g.fillStyle='#857360';g.beginPath();g.arc(x,y,.62,0,Math.PI*2);g.fill();
     }
   }
+  // The leading edge: an iron shoe, its top lit like the timber's.
+  const shoe=g.createLinearGradient(L-4.4,0,L,0);
+  shoe.addColorStop(0,'#26211e');shoe.addColorStop(.45,'#4a4039');shoe.addColorStop(1,'#1c1816');
+  g.fillStyle=shoe;g.beginPath();g.roundRect(L-4.4,0,4.4,18,1);g.fill();
+  g.fillStyle='#625548';g.beginPath();g.roundRect(L-4.4,0,4.4,top,1);g.fill();
+  g.fillStyle='rgba(222,196,152,.45)';g.fillRect(L-4.2,.2,3.9,.45);
+  g.fillStyle='rgba(0,0,0,.45)';g.fillRect(L-4.4,top,4.4,.5);
+  for(const y of [3.2,10,14.6]){
+    g.fillStyle='#15120f';g.beginPath();g.arc(L-2.05,y+.2,.8,0,Math.PI*2);g.fill();
+    g.fillStyle='#93806a';g.beginPath();g.arc(L-2.2,y,.62,0,Math.PI*2);g.fill();
+  }
+  return sluiceLeafArt[L]={canvas:c,L,H};
 }
-const gateLampColor=label=>label==='Open'?'#aaf3bd':label==='Opening'?'#ffe1a0':'#df9275';
-// The gate strip: one gate cycle drawn as how wide the gap is over time, with the
-// state in words, closed stretches hatched, and a pointer for now. Dashed ticks show
-// when a loose raft will reach the gate; solid ticks when it did; hollow ones are from
-// the last lost attempt. Shape and words carry the state, colour only repeats it.
-// The gate strip: one gate cycle drawn as how wide the gap is over time, closed
-// stretches hatched, and a pointer for now. The state in words lives in the gate
-// indicator above the board, where it can be large. Arrival marks differ by shape:
-// a hollow diamond where a loose raft is predicted to reach the gate, a filled disc
-// (with the raft's letter on Locks) where it did, a hollow square for the last attempt.
-const gateStrip={x:78,y:24,w:324,h:22};
-function drawGateStrip(){
-  if(!level.gate||outcome==='won')return;
-  const gate=level.gate,{x,y,w,h}=gate.strip??gateStrip,base=y+h,at=t=>x+w*t/gate.period;
-  ctx.globalAlpha=.86;rect(x-16,2,w+32,50,9,'#0c1a21');ctx.globalAlpha=1;
-  for(const [from,to] of [[0,gate.opens],[gate.closedAt,gate.period]]){
-    const left=at(from),right=at(to);
-    ctx.save();ctx.beginPath();ctx.rect(left,base-7,right-left,7);ctx.clip();
-    rect(left,base-7,right-left,7,0,'#4a3431');
-    for(let hx=left-8;hx<right;hx+=5)line(hx,base,hx+7,base-7,'#d09a80',1.3);
+// The headstock: two planks laid along the river's edge on squared sills, bound by iron, seen from above
+// with its downstream face below it. (The Locks' blocks and jambs are cut the same way at their own sizes.)
+function sluiceHeadSprite({w,depth,face}=sluiceHead){
+  const key=w+'|'+depth+'|'+face;
+  if(sluiceHeadArt[key])return sluiceHeadArt[key];
+  const art=workshopArt.raft;
+  if(!imageReady(art))return null;
+  const S=3,H=depth+face;
+  const c=document.createElement('canvas');c.width=Math.ceil(w*S);c.height=Math.ceil(H*S);
+  const g=c.getContext('2d');g.imageSmoothingQuality='high';g.scale(S,S);
+  g.save();g.translate(w,0);g.rotate(Math.PI/2);
+  g.drawImage(art,1000,168,700,192,0,0,depth,w);       // planks running along the bank
+  g.restore();
+  g.drawImage(art,1000,372,330,92,0,depth,w,face);     // the sills' ends, facing downstream
+  g.globalCompositeOperation='source-atop';
+  g.fillStyle=toneTint[level.tone||'dusk'];g.fillRect(0,0,w,H);
+  const shade=g.createLinearGradient(0,depth,0,H);shade.addColorStop(0,'rgba(14,9,7,.5)');shade.addColorStop(1,'rgba(6,12,14,.66)');
+  g.fillStyle=shade;g.fillRect(0,depth,w,face);
+  g.globalCompositeOperation='source-over';
+  g.fillStyle='rgba(236,204,150,.34)';g.fillRect(0,depth-.45,w,.45);
+  g.fillStyle='rgba(8,6,5,.5)';g.fillRect(0,depth,w,.5);
+  // Iron bands across both ends, wrapping the face, and a riveted plate where the spindle goes down.
+  for(const y of [3.2,depth-5.2]){
+    g.fillStyle='#2c2724';g.fillRect(0,y,w,2.8);
+    g.fillStyle='rgba(196,172,134,.34)';g.fillRect(0,y,w,.45);
+    for(const x of [2.2,w-2.2]){g.fillStyle='#8a7764';g.beginPath();g.arc(x,y+1.4,.6,0,Math.PI*2);g.fill();}
+  }
+  g.fillStyle='#211d1b';g.fillRect(w-3,depth,2.4,face);g.fillRect(.6,depth,2.4,face);
+  // Weathered edges: darker toward the sides, a lit upstream arris.
+  for(const [x0,x1] of [[0,2.2],[w,w-2.2]]){
+    const edge=g.createLinearGradient(x0,0,x1,0);edge.addColorStop(0,'rgba(10,7,5,.5)');edge.addColorStop(1,'rgba(10,7,5,0)');
+    g.fillStyle=edge;g.fillRect(Math.min(x0,x1),0,2.2,depth);
+  }
+  g.fillStyle='rgba(236,204,150,.38)';g.fillRect(.4,0,w-.8,.45);
+  return sluiceHeadArt[key]={canvas:c,w,H};
+}
+function drawSluiceLeaf(side,span){
+  if(span-leafHidden()<.3)return;
+  const gate=level.gate,L=reachOf(),post=gate.x+side*L,tip=post-side*span,y0=gate.y-9,sp=sluiceLeafSprite();
+  ctx.save();
+  ctx.beginPath();
+  if(side<0)ctx.rect(post,y0-4,span+8,32);else ctx.rect(tip-8,y0-4,span+8,32);
+  ctx.clip();
+  if(level.set==='locks'){const [l,r]=gate.shore;ctx.beginPath();ctx.rect(l,y0-4,r-l,32);ctx.clip();}   // out of the wall's slot
+  const left=Math.min(post,tip);
+  // Its shade on the water downstream.
+  const shade=ctx.createLinearGradient(0,gate.y+6,0,gate.y+17);
+  shade.addColorStop(0,'rgba(2,12,16,.55)');shade.addColorStop(1,'rgba(2,12,16,0)');
+  ctx.fillStyle=shade;ctx.fillRect(left,gate.y+6,span,11);
+  ctx.translate(tip,0);ctx.scale(-side,1);
+  if(sp)ctx.drawImage(sp.canvas,-L,y0,L,sp.H);
+  else{rect(-L,y0+1,L,16,2,'#5b4130');rect(-4.4,y0,4.4,18,1,'#2c2623');}
+  // Water lapping along the foot of the face.
+  if(!reducedMotion){
+    ctx.globalAlpha=.22+.08*Math.sin(elapsed*1.7+side);ctx.strokeStyle=contactTeal;ctx.lineWidth=.8;
+    ctx.setLineDash([9,7]);ctx.lineDashOffset=elapsed*5*side;
+    ctx.beginPath();ctx.moveTo(-L,gate.y+8.4);ctx.lineTo(-5,gate.y+8.4);ctx.stroke();
+    ctx.setLineDash([]);ctx.globalAlpha=1;
+  }
+  ctx.restore();
+}
+// The iron hand-wheel on the headstock, seen from above (squashed by the view): it turns as the leaf moves.
+function drawSluiceWheel(x,y,turn,r=8.8){
+  const squash=.78;
+  ctx.save();ctx.translate(x,y);
+  ctx.fillStyle='rgba(4,8,10,.38)';ctx.beginPath();ctx.ellipse(1.1,1.9,r+.6,(r+.6)*squash,0,0,Math.PI*2);ctx.fill();
+  ctx.scale(1,squash);
+  for(let i=0;i<4;i++){
+    const a=turn+i*Math.PI/2,cx=Math.cos(a),sy=Math.sin(a);
+    line(cx*1.8,sy*1.8,cx*(r-.6),sy*(r-.6),'#1a1716',2.2);
+    line(cx*1.8,sy*1.8,cx*(r-.6),sy*(r-.6),'#6a5b4d',.8);
+  }
+  ctx.lineWidth=2.6;ctx.strokeStyle='#1c1917';ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.stroke();
+  ctx.lineWidth=1.2;ctx.strokeStyle='#4f443b';ctx.beginPath();ctx.arc(0,0,r,0,Math.PI*2);ctx.stroke();
+  ctx.lineWidth=.6;ctx.strokeStyle='#a48f74';ctx.beginPath();ctx.arc(0,0,r+.2,Math.PI*1.05,Math.PI*1.6);ctx.stroke();
+  circle(0,0,2.5,'#1b1816');circle(0,0,1.7,'#5a4c3f');circle(-.4,-.5,.6,brass.light);
+  const hx=Math.cos(turn)*r,hy=Math.sin(turn)*r;   // the turning handle, a worn wooden knob
+  circle(hx,hy,1.7,'#1b1512');circle(hx,hy,1.25,'#7c5a3c');circle(hx-.35,hy-.4,.45,'#c49a6c');
+  ctx.restore();
+}
+// The signal lantern standing on the headstock: dark bronze and glass, lit from inside in the state's colour.
+const sluiceLanternSize={w:13,h:25};
+function drawSluiceLantern(x,foot,label,warm,key){
+  const art=workshopArt.lanterns,{w,h}=sluiceLanternSize,top=foot-h,sprite=workshopLanternSprites;
+  // Glass, in the sprite's own proportions (x 30..150 of 175, y 150..270 of 337).
+  const gx=x-w/2+w*30/175,gy=top+h*150/337,gw=w*120/175,gh=h*120/337,cx=gx+gw*.42,cy=gy+gh*.55;
+  ctx.fillStyle='rgba(4,8,10,.42)';ctx.beginPath();ctx.ellipse(x+1,foot-.4,w*.5,1.7,0,0,Math.PI*2);ctx.fill();
+  if(!imageReady(art)){drawLanternHead(x,foot-8,warm,.9);return;}
+  ctx.drawImage(art,...sprite[0],x-w/2,top,w,h);
+  const signal=sluiceSignal[label]??sluiceSignal.Closed;
+  const beat=.5+.5*Math.cos(elapsed*Math.PI*2*1.6),pulse=label==='Closing'&&!reducedMotion?.12+.88*beat*beat:1;
+  const live=(1+.05*flicker(key+3,1.2))*pulse*(1-warm);
+  if(live>0){
+    ctx.save();
+    ctx.beginPath();ctx.rect(gx,gy,gw,gh);ctx.clip();
+    ctx.globalAlpha=Math.min(1,live);
+    const inside=ctx.createRadialGradient(cx,cy,.4,cx,cy,gh*.9);
+    inside.addColorStop(0,signal.core);inside.addColorStop(.35,signal.glow);inside.addColorStop(1,signal.glow+'a0');
+    ctx.fillStyle=inside;ctx.fillRect(gx,gy,gw,gh);
+    ctx.globalAlpha=Math.min(1,live)*.55;ctx.drawImage(art,...sprite[0],x-w/2,top,w,h);   // the glazing bars stay in front
+    ctx.restore();
+    ctx.save();ctx.globalCompositeOperation='screen';ctx.globalAlpha=.6*Math.min(1,live);
+    const halo=ctx.createRadialGradient(cx,cy,1,cx,cy,14);
+    halo.addColorStop(0,signal.glow+'b0');halo.addColorStop(.45,signal.glow+'34');halo.addColorStop(1,signal.glow+'00');
+    circle(cx,cy,14,halo);
+    ctx.globalAlpha=.2*Math.min(1,live);ctx.fillStyle=signal.glow;   // a little of it on the headstock below
+    ctx.beginPath();ctx.ellipse(x,foot+2.5,7,2.6,0,0,Math.PI*2);ctx.fill();
     ctx.restore();
   }
-  ctx.beginPath();ctx.moveTo(at(0),base);
-  for(let i=0;i<=96;i++){const t=gate.period*i/96;ctx.lineTo(at(t),base-h*gateStateAt(t).opening);}
-  ctx.lineTo(at(gate.period),base);ctx.closePath();
-  ctx.globalAlpha=.9;ctx.fillStyle='#e8dcc2';ctx.fill();ctx.globalAlpha=1;
-  ctx.font='800 15px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.fillStyle='#13262d';ctx.fillText('open',at((gate.openAt+gate.closes)/2),base-h*.48);
-  line(x,base,x+w,base,'#e8dcc2',1.4);
-  for(const mark of ghostArrivals)drawStripMark(at(mark.t),mark.index,'previous');
-  rafts.forEach((raft,i)=>{if(raft.etaMark!=null&&!raft.arrival)drawStripMark(at(raft.etaMark),i,'predicted');});
-  for(const mark of arrivals)drawStripMark(at(mark.t),mark.index,'actual');
-  const px=at(gateTime%gate.period);
-  line(px,4,px,base+1,'#0c1a21',6);line(px,4,px,base+1,'#fff6dc',3);
-  ctx.fillStyle='#fff6dc';ctx.beginPath();ctx.moveTo(px,base);ctx.lineTo(px+6,base+6);ctx.lineTo(px-6,base+6);ctx.fill();
-}
-function drawStripMark(x,index,kind){
-  const {y,h}=level.gate.strip??gateStrip,base=y+h,lane=13,color=level.markers?.[index]??'#ffd27f';
-  if(kind==='predicted')ctx.setLineDash([3,3]);
-  line(x,lane+7,x,base,'#0c1a21',5);line(x,lane+7,x,base,color,kind==='actual'?2.6:1.8);
-  ctx.setLineDash([]);
-  ctx.lineJoin='round';
-  const outline=path=>{ctx.beginPath();path();ctx.strokeStyle='#0c1a21';ctx.lineWidth=5.5;ctx.stroke();ctx.strokeStyle=color;ctx.lineWidth=2.6;ctx.stroke();};
-  if(kind==='predicted')outline(()=>{ctx.moveTo(x,lane-8);ctx.lineTo(x+8,lane);ctx.lineTo(x,lane+8);ctx.lineTo(x-8,lane);ctx.closePath();});
-  else if(kind==='previous')outline(()=>ctx.rect(x-6.5,lane-6.5,13,13));
-  else{
-    circle(x,lane,11.5,'#0c1a21');circle(x,lane,10,color);
-    const letter=level.letters?.[index];
-    if(letter){
-      ctx.font='800 15px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-      ctx.fillStyle='#1d1a16';ctx.fillText(letter,x,lane+1);
-    }
+  if(warm>0){   // restored: the lantern burns warm, like the bridge lanterns
+    ctx.save();ctx.globalAlpha=warm;
+    ctx.drawImage(art,...sprite[1],x-w/2,top,w,h);
+    ctx.globalCompositeOperation='screen';ctx.globalAlpha=warm*(.8+.06*flicker(key+5,1.3));
+    const halo=ctx.createRadialGradient(cx,cy,1,cx,cy,15);
+    halo.addColorStop(0,'#ffaf2c9a');halo.addColorStop(.4,'#ff870030');halo.addColorStop(1,'#ff790000');
+    circle(cx,cy,15,halo);
+    ctx.restore();
   }
+}
+function drawSluiceHead(side,opening,label,warm){
+  const gate=level.gate,{inner,w,top,depth,face}=sluiceHead;
+  const near=side<0?inner:2*gate.x-inner,x0=side<0?near-w:near,y0=gate.y+top,sp=sluiceHeadSprite();
+  // Cast on the coping and the water's edge, down and away from the lamp on the left bank.
+  ctx.save();
+  const scale=canvas.width/width;
+  ctx.shadowColor='rgba(2,10,14,.55)';ctx.shadowBlur=5*scale;ctx.shadowOffsetX=1.5*scale;ctx.shadowOffsetY=3.5*scale;
+  if(sp)ctx.drawImage(sp.canvas,x0,y0,w,sp.H);else rect(x0,y0,w,depth+face,2,'#4d3a2c');
+  ctx.restore();
+  // The slot the leaf runs through: a dark gap in the headstock's river-side edge.
+  const slot=ctx.createLinearGradient(near-side*3,0,near,0);
+  slot.addColorStop(0,'rgba(6,8,9,0)');slot.addColorStop(1,'rgba(6,8,9,.7)');
+  ctx.fillStyle=slot;ctx.fillRect(Math.min(near,near-side*3),gate.y-8,3,16);
+  const cx=x0+w/2;
+  drawSluiceWheel(cx,gate.y+2.5,side*opening*Math.PI*2.6-side*.7);
+  drawSluiceLantern(cx,y0+4.6,label,warm,side<0?1:2);
+}
+// How far the Sluice's leaves are drawn open: the cycle's, except that on a win the gate winds fully open and
+// stays open (the sluice is working again). Its contact water follows this too (gateContactState).
+function sluiceOpening(){
+  const {opening}=gateState();
+  return outcome==='won'?Math.max(opening,reducedMotion?1:ramp(crossed*2.5)):opening;
+}
+// The Locks' mechanism on one bank (see locksHead): the jamb at the wall face with the leaf's slot, then the headstock block just
+// upstream of it on the coping, with its hand-wheel and its lantern. Mirrored on the right bank.
+function drawLocksHead(side,opening,label,warm){
+  const gate=level.gate,{w,top,depth,face,jamb,wheel}=locksHead,inner=gate.shore[side<0?0:1];
+  const x0=side<0?inner-w:inner,jx=side<0?inner-jamb.w:inner,y0=gate.y+top;
+  const post={w:jamb.w,depth:jamb.bottom-jamb.top-face,face};
+  const block=sluiceHeadSprite({w,depth,face}),stile=sluiceHeadSprite(post);
+  ctx.save();
+  const scale=canvas.width/width;
+  ctx.shadowColor='rgba(2,10,14,.55)';ctx.shadowBlur=5*scale;ctx.shadowOffsetX=1.5*scale;ctx.shadowOffsetY=3.5*scale;
+  if(stile)ctx.drawImage(stile.canvas,jx,gate.y+jamb.top,jamb.w,stile.H);else rect(jx,gate.y+jamb.top,jamb.w,jamb.bottom-jamb.top,1.5,'#4d3a2c');
+  if(block)ctx.drawImage(block.canvas,x0,y0,w,block.H);else rect(x0,y0,w,depth+face,2,'#4d3a2c');
+  ctx.restore();
+  const slot=ctx.createLinearGradient(inner-side*3,0,inner,0);
+  slot.addColorStop(0,'rgba(6,8,9,0)');slot.addColorStop(1,'rgba(6,8,9,.7)');
+  ctx.fillStyle=slot;ctx.fillRect(Math.min(inner,inner-side*3),gate.y-8,3,16);
+  const cx=x0+w/2;
+  drawSluiceWheel(cx,gate.y+wheel.dy,side*opening*Math.PI*2.6-side*.7,wheel.r);
+  drawSluiceLantern(cx,y0+4.6,label,warm,side<0?1:2);
+}
+function drawSluiceGate(){
+  const won=outcome==='won',opening=sluiceOpening();
+  const label=won?'Open':gateState().label,span=gateArmHalfWidth(opening)*2,warm=won?restored:0;
+  for(const side of [-1,1])drawSluiceLeaf(side,span);
+  for(const side of [-1,1])(level.set==='locks'?drawLocksHead:drawSluiceHead)(side,opening,label,warm);
+}
+function drawSluice(){
+  if(leafGate())drawSluiceGate();
 }
 function drawLandmark(){
   if(level.wheel){
@@ -3591,18 +3938,6 @@ function drawLandmark(){
     }
     circle(0,0,5,'#ebc38c');ctx.restore();
   }
-}
-// Which raft a rope post belongs to: a ring in the raft's colour and its letter, above
-// an outer post and beside a centre post, so it never sits on a rope or another tag.
-function drawRopeTag(rope){
-  const color=level.markers[rope.raft],centre=Math.abs(rope.x-rafts[rope.raft].target)<1;
-  const x=centre?rope.x+21:rope.x,y=centre?rope.y:rope.y-21;
-  ctx.globalAlpha=rope.cut?.45:1;
-  ctx.strokeStyle=color;ctx.lineWidth=2.6;ctx.beginPath();ctx.arc(rope.x,rope.y,9.5,0,Math.PI*2);ctx.stroke();
-  circle(x,y,11.5,'#0b1a20');circle(x,y,10,color);
-  ctx.font='800 16px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.fillStyle='#1d1a16';ctx.fillText(level.letters[rope.raft],x,y+.5);
-  ctx.globalAlpha=1;
 }
 function drawRope(rope){
   const end=endpoint(rope);
@@ -3623,7 +3958,6 @@ function drawRope(rope){
   circle(rope.x,rope.y,7,'#403a34');circle(rope.x-1,rope.y-1,5.3,'#bb966a');
   circle(rope.x-1,rope.y-1,2.8,'#3f3730');circle(rope.x-2,rope.y-3,1.1,'#f0d3a6');
   }
-  if(level.letters)drawRopeTag(rope);
   if(rope.cut&&rope.cutPoint&&!reducedMotion&&elapsed-rope.cutAt<.5)return drawRecoil(rope);
   if(rope.cut&&crafted())return drawCutSettle(rope,end);
   if(rope.cut){
@@ -3671,17 +4005,14 @@ function drawRope(rope){
   }
   ropeEnd(end);
 }
-// The carpenter leads; on the last board the baker (with a loaf) and the miller
-// (with a sack of flour) follow across the finished crossing.
-function drawVillager(i){
-  const x=mix(70,level.walkTo??420,ease(crossed))-i*38,y=471+Math.sin(crossed*38+i*1.7)*2;
+// Until a board's walker sprite has loaded, a small drawn figure crosses in its place. (The Locks' finale draws only its
+// four sprite walkers, see drawParade; since V6.2 no board draws more than this one stand-in.)
+function drawVillager(){
+  const x=mix(70,level.walkTo??420,ease(crossed)),y=471+Math.sin(crossed*38)*2;
   if(x<40)return;
-  const coat=['#deaf63','#e9e1cf','#9fb0a8'][i],hat=['#714c46','#f4efe4','#5c5f66'][i];
-  circle(x,y+7,10,'#694534');rect(x-7,y-6,14,19,5,coat);
-  circle(x,y-8,7,'#f0bc8b');rect(x-8,y-14,16,5,2,hat);
-  if(i===0)rect(x+5,y+4,10,8,2,'#a95246');
-  if(i===1){circle(x+9,y+4,4.5,'#edb86e');line(x+7,y+3,x+11,y+3,'#a26c50',1);}
-  if(i===2)rect(x+4,y-1,11,13,4,'#f1ece0');
+  circle(x,y+7,10,'#694534');rect(x-7,y-6,14,19,5,'#deaf63');
+  circle(x,y-8,7,'#f0bc8b');rect(x-8,y-14,16,5,2,'#714c46');
+  rect(x+5,y+4,10,8,2,'#a95246');
 }
 // --- Workshop carpenter ------------------------------------------------------------
 // A walking carpenter from art/workshop/workshop-carpenter.webp (made locally by
@@ -3735,11 +4066,11 @@ function carpenterAt(distance){
 const carpenterLayer=document.createElement('canvas');
 carpenterLayer.width=carpenterCell[0]*carpenterRes;carpenterLayer.height=carpenterCell[1]*carpenterRes;
 const carpenterPaint=carpenterLayer.getContext('2d');
-function paintCarpenter(row,frame,warm,fromRight,dark){
+function paintCarpenter(row,frame,warm,fromRight,dark,art=walkerArt()){
   const [w,h]=carpenterCell,c=carpenterPaint;
   c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='source-over';c.clearRect(0,0,w*carpenterRes,h*carpenterRes);
   c.setTransform(carpenterRes,0,0,carpenterRes,0,0);
-  c.drawImage(walkerArt(),frame*w*carpenterRes,row*h*carpenterRes,w*carpenterRes,h*carpenterRes,0,0,w,h);
+  c.drawImage(art,frame*w*carpenterRes,row*h*carpenterRes,w*carpenterRes,h*carpenterRes,0,0,w,h);
   c.globalCompositeOperation='source-atop';
   if(warm>.01){
     const glow=c.createLinearGradient(fromRight?w:0,0,fromRight?0:w,0);
@@ -3758,7 +4089,7 @@ function carpenterLight(x,y){
     warm+=near;side+=(lx-x)*near;
   };
   bridgeLampXs().forEach(lx=>add(lx,448,70,lanternLevel(lx,walker)));
-  add(...(level.doorSpot??[447,378]),78,ease(restored));
+  add(...(level.doorSpot??[447,378]),78,ease(level.parade?locksDoorOpen():restored));
   return {warm:Math.min(1,warm),side};
 }
 // Footsteps follow the walking animation: the sprite plants a foot at frames 3 and 9 of its
@@ -3807,6 +4138,129 @@ function drawCarpenter(){
   }
   ctx.restore();
 }
+// --- Locks: the finale (level.parade) -------------------------------------------------------------
+// The chapter ends with the four people the crossings brought back, in their own sprites (make-carpenter-sprites.py): the keeper
+// leads, and the carpenter, the baker and the miller follow at uneven gaps along one route (level.parade.route): in from beyond the
+// left quay, over the landing, lock A, the span, lock B and the right landing, then onto the right quay and in at the lock-keeper's
+// door. Each keeps to a lane across the deck that closes as they leave it. As on the other boards the frame follows the distance
+// walked (the feet plant), each casts a soft shadow that leans from the nearest light, and each step sounds on wood or stone.
+// The lanterns light as the keeper reaches them, the door swings in as he comes to it and stays open, the walkers fade into the
+// lit doorway one by one, and once he is in the shuttered windows warm one after another. The card waits for all of it.
+const paradeArt={keeper:keeperArt,carpenter:carpenterArt,baker:bakerArt,miller:millerArt};
+const paradePlans=new Map();
+function paradePlan(){
+  const p=level.parade;
+  if(!paradePlans.has(p)){
+    const lengths=p.route.slice(1).map((q,i)=>Math.hypot(q[0]-p.route[i][0],q[1]-p.route[i][1]));
+    const total=lengths.reduce((a,b)=>a+b,0);
+    paradePlans.set(p,{lengths,total,deck:lengths[0],end:total+Math.max(...p.walkers.map(w=>w.gap))});
+  }
+  return paradePlans.get(p);
+}
+// How far the lead walker has to go for the last one to be in (0 on boards without a parade).
+const paradeEnd=()=>level?.parade?paradePlan().end:0;
+function paradePoint(s){
+  const {route}=level.parade,{lengths}=paradePlan();
+  let i=0,rest=Math.max(0,s);
+  while(i<lengths.length-1&&rest>lengths[i]){rest-=lengths[i];i++;}
+  const u=Math.min(1,rest/lengths[i]),a=route[i],b=route[i+1];
+  return {x:mix(a[0],b[0],u),y:mix(a[1],b[1],u)};
+}
+// The keeper's place along the deck: each lantern lights as he reaches it.
+const paradeLead=()=>paradePoint(parade).x;
+// A longer figure takes a longer stride (as carpenterCycle).
+const walkerCycle=scale=>67.5*1.35*scale/.73;
+// One walker, or null when not yet in sight of the route's start or already indoors.
+function paradeWalker(walker){
+  const {total,deck}=paradePlan(),s=parade-walker.gap;
+  if(s<=0||s>=total-1e-6)return null;
+  const {x,y}=paradePoint(s);
+  return {s,x,y:y+walker.lane*(1-ramp((s-(deck-40))/40))};
+}
+// The door follows the keeper: it swings in over his last steps to it, and stays open for the others.
+function locksDoorOpen(){
+  if(outcome!=='won'||!level.parade)return 0;
+  if(reducedMotion)return 1;
+  return ramp((parade-(paradePlan().total-40))/24);
+}
+// The finale's clock: the gate's lanterns turn to candlelight once the crossing is down (as on the Sluice), the walkers come
+// on at one pace, the house wakes once the keeper is in, and the card follows the last walker in and the lit windows.
+function advanceParade(dt){
+  const plan=paradePlan();
+  if(crossed===1)restored=Math.min(1,restored+dt*1.4);
+  parade=Math.min(plan.end,parade+dt*level.parade.pace);
+  entered=level.parade.walkers.filter(walker=>parade-walker.gap>=plan.total-1e-6).length/level.parade.walkers.length;
+  paradeFootsteps();
+  if(!doorHeard&&plan.total-parade<=38){doorHeard=true;fx('door',.45);}
+  if(parade>=plan.total){
+    awake=Math.min(1,awake+dt/2.6);
+    if(!reopened){reopened=true;fx('reopen');}
+    if(awake>=.35&&!cueHeard){cueHeard=true;fx('restored');}
+  }
+  if(!paradeDone&&parade>=plan.end&&awake>=1&&restored>=1){
+    paradeDone=true;
+    if(level.payoffHold&&!reducedMotion)payoffWait=level.payoffHold;else presentPayoffResult();
+  }else if(payoffWait>0){
+    payoffWait-=dt;
+    if(payoffWait<=0){payoffWait=0;presentPayoffResult();}
+  }
+}
+// Footsteps for each walker on the board: the sprite plants a foot at frames 3 and 9 of twelve, so a step lands every half
+// stride. Wood on the deck, stone on the quays, the keeper's a little louder and every step quieter at the door.
+function paradeFootsteps(){
+  if(reducedMotion)return;
+  const {total}=paradePlan();
+  level.parade.walkers.forEach((walker,i)=>{
+    const s=Math.min(total,parade-walker.gap);
+    if(s<=0)return;
+    const n=Math.floor((s/walkerCycle(walker.scale)-.25)*2);
+    paradeSeen[i]??=-1;
+    while(paradeSeen[i]<n){
+      paradeSeen[i]++;
+      const {x}=paradePoint(s);
+      if(x<-4||s>=total)continue;                                  // still off the board, or indoors
+      const deck=x>=pierStartOf()&&x<=width-pierStartOf();
+      fx('step',deck?'wood':'stone',paradeSeen[i]&1,(i?.55:.8)*(total-s<14?.6:1),panOf(x)*.7);
+    }
+  });
+}
+function drawParade(){
+  const {total}=paradePlan(),[w,h]=carpenterCell;
+  const walkers=level.parade.walkers.map(walker=>({walker,at:paradeWalker(walker)}))
+    .filter(({walker,at})=>at&&imageReady(paradeArt[walker.art]))
+    .sort((a,b)=>a.at.y-b.at.y);                                    // the one further up the deck behind
+  for(const {walker,at:{s,x,y}} of walkers){
+    const cycle=walkerCycle(walker.scale);
+    const frame=Math.floor(s/cycle*carpenterFrames)%carpenterFrames,phase=s/cycle*Math.PI*2;
+    const k=walker.scale*(1-.1*Math.max(0,Math.min(1,(484-y)/112)));
+    const door=Math.max(0,Math.min(1,(total-s)/14));               // 1 until the last steps into the doorway
+    const alpha=door<1?ease(door):1,dark=door<1?(1-door)*.65:0;
+    const {warm,side}=carpenterLight(x,y);
+    // Ground contact: a soft shadow under the feet that leans away from the nearest light.
+    const lean=warm>.02?-Math.sign(side)*Math.min(4,Math.abs(side)*.08):1.2;
+    const spread=(6+4*Math.abs(Math.sin(phase)))*k/.46;
+    ctx.save();
+    ctx.globalAlpha=.42*alpha;
+    ctx.translate(x+lean,y+.6);ctx.scale(spread,2.6*k/.46);
+    const pool=ctx.createRadialGradient(0,0,0,0,0,1);
+    pool.addColorStop(0,'#04101a');pool.addColorStop(.6,'#04101acc');pool.addColorStop(1,'#04101a00');
+    circle(0,0,1,pool);
+    ctx.restore();
+    ctx.save();
+    ctx.imageSmoothingQuality='high';ctx.globalAlpha=alpha;
+    paintCarpenter(0,frame,warm,side<0,dark,paradeArt[walker.art]);
+    ctx.drawImage(carpenterLayer,x-w/2*k,y-88*k,w*k,h*k);
+    ctx.restore();
+  }
+}
+// Every frame starts from the same drawing state, whatever the last frame, or the last board, left behind (a board that never sets
+// lineCap used to draw with whatever the board before it had last used). Round caps are what the Opening, Workshop, Bakery and
+// Mill frames end with, so their frames are unchanged; the Sluice now always looks as it did when reached from the Mill.
+function resetDrawingState(){
+  ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.filter='none';
+  ctx.shadowColor='rgba(0,0,0,0)';ctx.shadowBlur=0;ctx.shadowOffsetX=0;ctx.shadowOffsetY=0;
+  ctx.lineCap='round';ctx.lineJoin='miter';ctx.miterLimit=10;ctx.setLineDash([]);ctx.lineDashOffset=0;
+}
 // Dense screens: the canvas backing store follows the screen (up to 2x the 480x600 board) so
 // vector drawing and the high-resolution painted art stay sharp. Every coordinate in the game
 // stays in board units (the transform does the scaling), so puzzle geometry and pointer
@@ -3822,16 +4276,18 @@ function fitCanvas(){
 function draw(){
   if(frameCount++%30===0)fitCanvas();
   ctx.setTransform(canvas.width/width,0,0,canvas.height/height,0,0);
+  resetDrawingState();
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
   drawWorld();drawMoorings();drawLandmark();drawSluice();
   rafts.forEach(drawRaft);
   if(crafted())drawBridgeFinish();
   ropes.forEach(drawRope);
   if(level.polished)drawTopEffects();
-  drawPayoff();drawGateStrip();
+  drawPayoff();
   if(outcome==='won'){
-    if(level.entrance&&imageReady(walkerArt()))drawCarpenter();
-    else for(let i=(level.walkers??1)-1;i>=0;i--)drawVillager(i);
+    if(level.parade)drawParade();
+    else if(level.entrance&&imageReady(walkerArt()))drawCarpenter();
+    else drawVillager();
     if(level.crafted&&!level.dusk&&level.entrance&&!level.set)drawBakerBehindProps();   // the table and sack stay in front of him
   }
   for(const p of particles){

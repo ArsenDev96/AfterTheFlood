@@ -16,9 +16,10 @@ function closeSheets(){
   delete document.getElementById('app').dataset.sheet;
   opener?.focus?.({preventScroll:true});opener=null;
 }
-for(const [button,sheet] of [['open-levels','levels-sheet'],['open-settings','settings-sheet'],['open-help','help-sheet']]){
+// The chapter's last card offers the way back to the chapter: its list of places.
+for(const [button,sheet] of [['open-levels','levels-sheet'],['open-settings','settings-sheet'],['open-help','help-sheet'],['return-chapter','levels-sheet']]){
   const element=document.getElementById(button);
-  element.addEventListener('click',()=>openSheet(sheet,element));
+  element?.addEventListener('click',()=>openSheet(sheet,element));
 }
 for(const sheet of sheets){
   sheet.addEventListener('click',event=>{

@@ -59,6 +59,13 @@ button[hidden],[hidden]{display:none!important}
 #gate-indicator[data-state="Closing"]::after{content:"→ ←"}
 #gate-indicator[data-state="Open"],#gate-indicator[data-state="Crossed"]{color:#aaf3bd}
 #gate-indicator[data-state="Open"]::before,#gate-indicator[data-state="Crossed"]::before{--gap:20px}
+/* The Sluice: the gate's state in words beside the progress, with a lamp dot in the gate lanterns' colour. */
+.status-row.lamps #gate-indicator{gap:7px;padding:0 6px;background:none;border-radius:0;font:600 11.5px/1 var(--sans);letter-spacing:.1em;color:#f3a593}
+.status-row.lamps #gate-indicator::before{width:7px;height:7px;border:0;border-radius:50%;background:currentColor;box-shadow:0 0 6px currentColor}
+.status-row.lamps #gate-indicator::after{margin-left:-1px;font-size:11px;letter-spacing:0;opacity:.85}
+.status-row.lamps #gate-indicator[data-state="Closing"]{color:#ffb575}
+.status-row.lamps #gate-indicator[data-state="Opening"]{color:#ffdc8f}
+.status-row.lamps #gate-indicator[data-state="Open"],.status-row.lamps #gate-indicator[data-state="Crossed"]{color:#9fe8b2}
 
 /* The board keeps its 4:5 shape; whatever room is left stays as quiet water-dark space. */
 .board-stage{flex:1 1 0;min-height:0;display:grid;place-items:center;container-type:size}
@@ -108,6 +115,20 @@ canvas{width:100%;height:auto;display:block;touch-action:none;cursor:crosshair}
 .readout:not([data-result]) .result-actions{display:none}
 #chapter-list{list-style:none;margin:8px auto 0;padding:0;display:grid;gap:1px;width:max-content;max-width:100%;text-align:left;font-size:13px;color:#dbe3da}
 .readout .result-copy{max-height:30dvh;overflow:auto}
+/* The chapter's last card (V6.2): the dock grows to hold all of it and the board gives up the room, so nothing scrolls or clips.
+   The places restored sit in two columns; Return to Chapter leads, the two replays share a row beneath it. */
+#app[data-finale="true"] .dock{height:auto;padding-top:10px}
+#app[data-finale="true"] #readout-slot .readout[data-result],#app[data-finale="true"] .readout .result-copy{max-height:none;overflow:visible}
+#app[data-finale="true"] .readout[data-result]{width:min(100%,400px);padding:14px 14px 8px}
+#app[data-finale="true"] #result-title{font-size:clamp(21px,5.9vw,25px)}
+#app[data-finale="true"] #status{margin-top:5px;font:italic 400 clamp(14.5px,4vw,16px)/1.35 var(--serif);color:#dcd2b9}
+#app[data-finale="true"] #chapter-list{grid-template-columns:repeat(2,max-content);gap:3px 18px;margin:11px auto 0;font-size:12.5px;color:#cbd6cd}
+#app[data-finale="true"] #chapter-list li::first-letter{color:var(--gold)}
+#app[data-finale="true"] .result-actions{display:grid;grid-template-columns:repeat(2,auto);justify-content:space-around;gap:2px 6px;margin-top:12px}
+#app[data-finale="true"] #return-chapter{grid-column:1/-1;width:100%;min-width:0}
+#app[data-finale="true"] #replay-action{order:1}
+#app[data-finale="true"] #next{order:2}
+#app[data-finale="true"] .result-actions .quiet{min-height:38px;padding:0 8px;font-size:13px;letter-spacing:.02em;white-space:nowrap}
 
 /* Overlays */
 .sheet{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center;background:#050c10b3;backdrop-filter:blur(5px);animation:fade .25s ease both}

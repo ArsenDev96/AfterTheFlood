@@ -432,18 +432,18 @@ releaseSluice();
 frames(66);
 status('lost');
 assert.equal(run('rafts[0].againstGate'),true);
-assert.equal(run('message.textContent'),'The raft reached the closed gate a moment before it began to open.');
+// Without a timing strip, the Sluice's losses end with what to watch: its lanterns. The retry recalls only the cause.
+assert.equal(run('message.textContent'),'The raft reached the closed gate a moment before it began to open. It takes about a second to get there, so let it go once the lanterns turn amber.');
 assert.ok(elements.get('#readout').dataset.result,'the result card is shown in the dock');
 
 restart();
 assert.equal(run('message.textContent'),'Try again. Last time, the raft reached the closed gate a moment before it began to open.');
-assert.equal(run('ghostArrivals.length'),1);
 frames(228);
 releaseSluice();
 frames(80);
 status('lost');
 assert.equal(run('gateState().label'),'Closed');
-assert.equal(run('message.textContent'),'The raft reached the gate a moment after it had closed.');
+assert.equal(run('message.textContent'),'The raft reached the gate a moment after it had closed. Let it go once the lanterns turn amber, or early in the green.');
 
 // A raft with one rope attached remains playable while the gate is closed: on the Sluice's own banks the short rope
 // holds it well upstream of the gate, hanging from the right rope. Letting go then sends it into the closed gate.
@@ -460,7 +460,7 @@ run('buttons[1].events.click()');
 frames(40);
 status('lost');
 assert.equal(run('rafts[0].againstGate'),true);
-assert.match(run('message.textContent'),/^The raft reached the gate [\d.]+ s after it had closed\.$/);
+assert.match(run('message.textContent'),/^The raft reached the gate [\d.]+ s after it had closed\. Let it go once the lanterns turn amber, or early in the green\.$/);
 
 // Both arms retract fully, so a raft released at either bank keeps drifting there.
 for(const first of [0,1]){
@@ -545,14 +545,25 @@ assert.equal(run('ropes.slice(3).every(rope=>rope.cut)'),true);
 frames(360);
 status('won');
 assert.equal(data.get('after-the-flood-cleared'),'5');
-frames(150);
-assert.equal(elements.get('#result-title').textContent,'Chapter complete');
+// The finale: the four walk over the crossing and in, the house wakes, the lit village holds (payoffHold), then the card.
+assert.equal(run('paradeDone'),false,'the card waits for the finale');
+untilCard();
+assert.equal(run('paradeDone&&entered===1&&awake===1'),true,'the card follows the last walker in and the lit village');
+assert.equal(elements.get('#result-title').textContent,'The village is whole again.');
+assert.equal(elements.get('#status').textContent,'Five crossings restored. One village reunited.');
 assert.equal(elements.get('#readout').dataset.result,'won');
 assert.ok(elements.get('#readout').dataset.result,'the result card is shown in the dock');
+assert.equal(elements.get('#app').dataset.finale,'true','the dock grows to hold the whole card');
+assert.equal(elements.get('#return-chapter').hidden,false);
 assert.equal(elements.get('#reset').title,'Replay Locks');
+assert.equal(elements.get('#replay-action').textContent,'Replay Locks');
 assert.equal(elements.get('#next').hidden,false);
 assert.equal(elements.get('#next').textContent,'Replay from Workshop');
 assert.equal(elements.get('#chapter-list').hidden,false);
+assert.equal(elements.get('#guide').dataset.show,'false','no swipe line under the finished chapter');
+restart();
+assert.equal(elements.get('#app').dataset.finale,undefined,'a replay puts the dock back');
+assert.equal(elements.get('#return-chapter').hidden,true);
 
 // Progress saved before the demo existed should introduce swiping on the resumed board.
 const resumedElements = new Map();
@@ -774,7 +785,7 @@ for(const [stage,plans] of [
   const {document:doc} = isolated();
   const game = createGame(new Map([['after-the-flood-tutorial','1'],['after-the-flood-first-cut','1']]),doc);
   assert.equal(game('level.name'),'Workshop');
-  assert.equal(game('levels.filter(board=>board.quay).map(board=>board.name).join()'),'Workshop,Mill,Sluice');
+  assert.equal(game('levels.filter(board=>board.quay).map(board=>board.name).join()'),'Workshop,Mill,Sluice,Locks');
   assert.equal(game('ropes.every(rope=>rope.x<quayEdge(level.quay.left,rope.y)-5||rope.x>quayEdge(level.quay.right,rope.y))'),true,'no post stands in the river');
   assert.equal(game('ropes.every(rope=>rope.x>=36&&rope.x<=400)'),true,'every post is on the walk or the coping, not on a roof or wall');
   const clearance=game(`Math.min(...ropes.map(rope=>Math.min(...workshopRoute.slice(1).map((b,i)=>{
@@ -805,8 +816,8 @@ for(const [stage,plans] of [
   const game = createGame(new Map([['after-the-flood-tutorial','1'],['after-the-flood-cleared','5']]),doc);
   game('startLevel(1)');
   assert.equal(game('[pierEdge(),...rafts.flatMap(raft=>[raft.target-raft.halfWidth,raft.target+raft.halfWidth]),width-pierEdge()].join()'),'114,114,240,240,366,366');
-  // Only the Bakery and the Mill narrow the quay walls; every other board keeps the shared channel.
-  assert.equal(game('levels.filter(board=>board.channel).map(board=>board.name+":"+board.channel).join()'),'Bakery:74,364,Mill:56,350,Sluice:56,350');
+  // The boards on their own painted banks narrow the quay walls to their rivers; the Workshop keeps the shared channel.
+  assert.equal(game('levels.filter(board=>board.channel).map(board=>board.name+":"+board.channel).join()'),'Bakery:74,364,Mill:56,350,Sluice:56,350,Locks:61,417.5');
   const play = count=>game(`for(let i=0;i<${count}&&!outcome;i++)advance(1/60)`);
   game('cut(4);cut(5)');play(180);
   assert.equal(game('rafts.map(raft=>raft.phase).join()'),'held,docked');
@@ -894,7 +905,7 @@ const gameAt = (cleared,reduced=false,extra=[]) => {
 {
   const {game} = gameAt(5);
   assert.equal(game('JSON.stringify(levels[3].gate)'),'{"x":203,"y":305,"reach":140,"shore":[70,339],"strip":{"x":100,"y":24,"w":232,"h":22},"period":7.2,"opens":1.1,"openAt":1.8,"closes":4.05,"closedAt":4.75}');
-  assert.equal(game('JSON.stringify(levels[4].gate)'),'{"x":240,"y":305,"period":6.8,"opens":1,"openAt":1.7,"closes":3.75,"closedAt":4.45}');
+  assert.equal(game('JSON.stringify(levels[4].gate)'),'{"x":240,"y":305,"shore":[60,420],"period":6.8,"opens":1,"openAt":1.7,"closes":3.75,"closedAt":4.45}');
   for(const stage of [3,4]){
     game(`startLevel(${stage})`);
     const labels=new Set();
@@ -941,14 +952,14 @@ const gameAt = (cleared,reduced=false,extra=[]) => {
   let w=watch();w.step(400);
   assert.equal(game('outcome'),'lost');
   assert.ok(w.seen.includes('The raft is pressed against the closing gate.'));
-  assert.equal(game('message.textContent'),'The gate had been closing for 0.4 s when the raft reached it, and it shut against the raft.');
+  assert.equal(game('message.textContent'),'The gate had been closing for 0.4 s when the raft reached it, and it shut against the raft. Let it go earlier: once the lanterns turn amber, or early in the green.');
   // Released a little earlier: through the gate, but the closing arm pushed it off the dock.
   game('reset.events.click()');
   assert.equal(game('message.textContent'),'Try again. Last time, the gate had been closing for 0.4 s when the raft reached it.');
   game('for(let i=0;i<180;i++)advance(1/60);cut(0);cut(1)');
   w=watch();w.step(600);
   assert.equal(game('outcome'),'lost');
-  assert.match(game('message.textContent'),/^The raft passed (left|right) of the dock\. It got through the gate, but the closing gate pushed it aside\.$/);
+  assert.match(game('message.textContent'),/^The raft passed (left|right) of the dock\. It got through the gate, but the closing gate pushed it aside\. Let it go a little earlier, while the lanterns are amber or newly green\.$/);
   // Still held by a rope: hanging (on the Sluice's short ropes, clear of the gate) is not a loss.
   game('reset.events.click()');
   w=watch();game('cut(0)');w.step(330);
@@ -984,10 +995,9 @@ const gameAt = (cleared,reduced=false,extra=[]) => {
   game('cut(3);cut(4);cut(5)');
   w.step(300);
   assert.equal(game('outcome'),'lost');
-  assert.match(game('message.textContent'),/^The right raft reached the (closed gate [\d.]+ s before it began to open|gate [\d.]+ s after it had closed)\.$/);
+  assert.match(game('message.textContent'),/^The right raft reached the (closed gate [\d.]+ s before it began to open\. It takes about a second to get there, so let it go once the lanterns turn amber|gate [\d.]+ s after it had closed\. Let it go once the lanterns turn amber, or early in the green)\.$/);
   game('reset.events.click()');
   assert.match(game('message.textContent'),/^Try again\. Last time, the right raft reached/);
-  assert.equal(game('ghostArrivals.map(mark=>mark.index).join()'),'0,1');
   // Retry: release each raft in its own opening.
   until('gateState().label==="Opening"');game('cut(0);cut(1);cut(2)');
   until('rafts[0].phase==="docked"');
@@ -995,10 +1005,34 @@ const gameAt = (cleared,reduced=false,extra=[]) => {
   until('outcome');
   assert.equal(game('outcome'),'won');
   assert.equal(store.get('after-the-flood-cleared'),'5');
-  // The final crossing in use, then the chapter screen.
+  // The finale, in order: the span is down before anyone reaches it, each lantern lights only once the keeper has passed it, the
+  // door stays shut until he comes to it, the house wakes only once he is in, and the card follows the last walker in, the lit
+  // village and the hold. Every walker's steps sound (wood on the deck, stone on the quays); the door, shutters and cue once each.
   assert.equal(game('readout.dataset.result'),undefined);
-  until('restored===1',400);
-  assert.equal(own.elements.get('#result-title').textContent,'Chapter complete');
+  assert.equal(game('level.parade.walkers.map(walker=>walker.art).join()'),'keeper,carpenter,baker,miller');
+  game('globalThis.heard=[];globalThis.Sfx={step:surface=>heard.push(surface),door:()=>heard.push("door"),reopen:()=>heard.push("reopen"),restored:()=>heard.push("restored"),lantern:()=>heard.push("lantern")}');
+  const order=game(`(()=>{const out={span:true,lanterns:true,door:true,wake:true,card:true,frames:0};
+    while(!paradeDone&&out.frames<1500){advance(1/60);out.frames++;
+      const lead=paradeLead(),plan=paradePlan();
+      if(lead>=level.span[0]-20&&spanDown()<1)out.span=false;
+      if(lanternLitAt.some((t,i)=>t!=null&&lead<bridgeLampXs()[i]+3))out.lanterns=false;
+      if(locksDoorOpen()>0&&plan.total-parade>40)out.door=false;
+      if(awake>0&&parade<plan.total)out.wake=false;
+      if(readout.dataset.result)out.card=false;}
+    return JSON.stringify(out);})()`);
+  const seen=JSON.parse(order);
+  assert.deepEqual({...seen,frames:0},{span:true,lanterns:true,door:true,wake:true,card:true,frames:0},order);
+  assert.ok(seen.frames/60>8&&seen.frames/60<10.5,'the finale runs '+seen.frames/60+' s');
+  assert.equal(game('[entered,awake,locksDoorOpen(),lanternLitAt.filter(t=>t!=null).length].join()'),'1,1,1,3');
+  // The lit, whole village holds (payoffHold) before the chapter screen, once.
+  const held=until('readout.dataset.result',400);
+  assert.ok(Math.abs(held/60-game('level.payoffHold'))<.05,'held '+held/60+' s');
+  const heard=JSON.parse(game('JSON.stringify(heard)'));
+  const count=name=>heard.filter(sound=>sound===name).length;
+  assert.ok(count('wood')>=4*5&&count('stone')>=4,'steps: '+count('wood')+' on wood, '+count('stone')+' on stone');
+  assert.equal(['door','reopen','restored','lantern'].map(count).join(),'1,1,1,3');
+  game('delete globalThis.Sfx');
+  assert.equal(own.elements.get('#result-title').textContent,'The village is whole again.');
   assert.equal(own.elements.get('#chapter-list').hidden,false);
   assert.equal(own.elements.get('#reset').title,'Replay Locks');
   assert.equal(own.elements.get('#next').textContent,'Replay from Workshop');
@@ -1007,8 +1041,10 @@ const gameAt = (cleared,reduced=false,extra=[]) => {
   const reloaded = createGame(store,again.document);
   assert.equal(reloaded('level.name+":"+outcome+":"+restored'),'Locks:won:1');
   assert.equal(reloaded('rafts.every(raft=>raft.phase==="docked")'),true);
-  assert.equal(again.elements.get('#result-title').textContent,'Chapter complete');
+  assert.equal(again.elements.get('#result-title').textContent,'The village is whole again.');
   assert.equal(again.elements.get('#chapter-list').hidden,false);
+  assert.equal(reloaded('[parade===paradeEnd(),entered,awake,locksDoorOpen()].join()'),'true,1,1,1','the reloaded finale is shown finished');
+  assert.equal(again.elements.get('#return-chapter').hidden,false);
   assert.equal(reloaded('levelButtons.every(button=>!button.disabled&&button.dataset.cleared===String(levelButtons.indexOf(button)<5))'),true);
   // Replaying any board keeps progress: Locks itself, then the Workshop and back.
   again.elements.get('#reset').events.click();
@@ -1029,13 +1065,42 @@ const gameAt = (cleared,reduced=false,extra=[]) => {
   assert.equal(fromChapter('level.name+":"+outcome'),'Workshop:');
   assert.equal(store.get('after-the-flood-cleared'),'5');
 }
+// Locks geometry, fitted to locks-banks.webp: all six posts stand on the upper platform's flat top (y 46-80, x 60-420), never
+// on its face or in the river; the deck is one piece from quay to quay (landing, lock A, span, lock B, landing) with no landing
+// over a lock; and the rafts stay wholly on the water in both release orders, with partial cuts and with mistimed releases.
+{
+  const {game} = gameAt(4);
+  assert.equal(game('ropes.every(rope=>rope.y>=52&&rope.y<=72&&rope.x>=70&&rope.x<=410)'),true,'every post on the platform top');
+  assert.equal(game('ropes.map(rope=>rope.length.toFixed(1)).join()'),'62.5,70.0,62.5,62.5,70.0,62.5','each rope as long as the gap from its post to its raft');
+  assert.equal(game('[pierStartOf(),pierEdge(),...rafts.flatMap(raft=>[raft.target-raft.halfWidth,raft.target+raft.halfWidth]),...level.span,width-pierEdge(true),width-pierStartOf()].join()'),'52,116,116,220,260,364,220,260,364,428');
+  assert.ok(game('pierStartOf()<level.quay.left.at(-1)&&width-pierStartOf()>level.quay.right.at(-1)'),'both landings rest on the quays');
+  game(`globalThis.offWater=()=>{let worst=-99;for(const raft of rafts){if(raft.phase==='docked')continue;
+    const c=Math.cos(raft.rotation),s=Math.sin(raft.rotation);
+    for(let u=-1;u<=1.001;u+=.125)for(const v of [-1,1])for(const [x,y] of [[u*(raft.halfWidth+1),v*28],[v*(raft.halfWidth+1),u*28]]){
+      const px=raft.x+x*c-y*s,py=raft.y+x*s+y*c,[l,r]=py>level.quay.bottom?level.channel:[quayEdge(level.quay.left,py),quayEdge(level.quay.right,py)];
+      worst=Math.max(worst,px-r,l-px,101-py);}}return worst;}`);
+  // plan: [condition to wait for, cuts to make then] in order; returns the outcome, whether every raft stayed on the water, the phases.
+  const play=plan=>game(`(()=>{startLevel(4);let worst=offWater();
+    for(const [wait,cuts] of ${JSON.stringify(plan)}){for(let f=0;f<900&&!outcome&&!eval(wait);f++){advance(1/60);worst=Math.max(worst,offWater());}cuts.forEach(i=>cut(i));}
+    for(let f=0;f<600&&!outcome;f++){advance(1/60);worst=Math.max(worst,offWater());}
+    return [outcome,worst<0,rafts.map(raft=>raft.phase).join('/')].join();})()`);
+  const opening='gateState().label==="Opening"',closed='gateState().label==="Closed"&&gateTime>5';
+  assert.equal(play([[opening,[0,1,2]],['rafts[0].phase==="docked"',[]],[opening,[3,4,5]]]),'won,true,docked/docked','A then B');
+  assert.equal(play([[opening,[3,4,5]],['rafts[1].phase==="docked"',[]],[opening,[0,1,2]]]),'won,true,docked/docked','B then A');
+  assert.equal(play([['true',[0,1,2,3,4,5]]]),'won,true,docked/docked','both let go together at the start of the cycle (inside the window)');
+  assert.equal(play([['gateState().label==="Closing"',[0,1,2,3,4,5]]]).split(',').slice(0,2).join(),'lost,true','both let go as the gate closes');
+  assert.equal(play([[closed,[3,4,5]]]).split(',').slice(0,2).join(),'lost,true','released while the gate is shut');
+  for(const partial of [[0],[2],[0,1],[1,2],[0,2],[3],[5],[3,4],[4,5],[3,5]])
+    assert.equal(play([['true',partial]]),',true,held/held','hanging on what is left of '+partial);
+  assert.equal(play([['true',[0,2]],[opening,[1]]]).split(',')[1],'true','a raft let go after hanging stays on the water');
+}
 // Locks: the closing gate pushing a raft out of its lane is named as the cause.
 {
   const {game,watch} = gameAt(4);
   game('for(let i=0;i<156;i++)advance(1/60);cut(0);cut(1);cut(2)');
   const w=watch();w.step(600);
   assert.equal(game('outcome'),'lost');
-  assert.equal(game('message.textContent'),'The left raft passed right of lock A. It got through the gate, but the closing gate pushed it aside.');
+  assert.equal(game('message.textContent'),'The left raft passed right of lock A. It got through the gate, but the closing gate pushed it aside. Let it go a little earlier, while the lanterns are amber or newly green.');
 }
 // Legacy saves: a Locks save still plays Locks; a save that had already cleared all five
 // boards (before the chapter screen existed) opens on the chapter screen.
@@ -1047,12 +1112,12 @@ const gameAt = (cleared,reduced=false,extra=[]) => {
   const done = createGame(legacy,own.document);
   assert.equal(done('level.name+":"+outcome'),'Locks:won');
   assert.equal(own.elements.get('#swipe-coach').hidden,true);
-  assert.equal(own.elements.get('#result-title').textContent,'Chapter complete');
+  assert.equal(own.elements.get('#result-title').textContent,'The village is whole again.');
   assert.equal(legacy.get('after-the-flood-cleared'),'5');
 }
 // Reduced motion: Sluice and Locks show the restored scene and panel the moment the last
 // raft docks; the keyboard Cut buttons still finish both boards.
-for(const [stage,title,nextText] of [[3,'The sluice is working','Continue to Locks'],[4,'Chapter complete','Replay from Workshop']]){
+for(const [stage,title,nextText] of [[3,'The sluice is working','Continue to Locks'],[4,'The village is whole again.','Replay from Workshop']]){
   const {own,game,until} = gameAt(stage,true);
   until('gateState().label==="Opening"');
   game('buttons.forEach(button=>button.events.click({detail:0}))');
@@ -1063,6 +1128,19 @@ for(const [stage,title,nextText] of [[3,'The sluice is working','Continue to Loc
   assert.equal(own.elements.get('#next').textContent,nextText);
   assert.equal(own.elements.get('#next').hidden,false);
   assert.equal(game('keyboardCut'),true);
+  // The finale is shown finished: everyone indoors, the door open, the windows lit; no stand-in villagers are drawn.
+  if(stage===4){
+    assert.equal(game('[parade===paradeEnd(),entered,awake,locksDoorOpen()].join()'),'true,1,1,1');
+    game('globalThis.standIns=0;drawVillager=()=>standIns++;draw()');
+    assert.equal(game('standIns'),0);
+  }
+}
+// Every frame starts from the same drawing state, whatever the last frame or the last board left on the canvas (V6.2).
+{
+  const {game} = gameAt(4);
+  game("ctx.lineCap='butt';ctx.globalAlpha=.3;ctx.globalCompositeOperation='lighter';ctx.shadowBlur=4;resetDrawingState()");
+  assert.equal(game('[ctx.lineCap,ctx.globalAlpha,ctx.globalCompositeOperation,ctx.shadowBlur].join()'),'round,1,source-over,0');
+  assert.ok(game("String(draw).indexOf('resetDrawingState()')<String(draw).indexOf('drawWorld()')"),'draw() resets the state before it draws');
 }
 // Mill middle release window with the Cut controls (keyboard), kept as the baseline for
 // real-phone comparison: with both supports docked, the middle seats when the second
@@ -1274,10 +1352,10 @@ for(const [stage,title,nextText] of [[3,'The sluice is working','Continue to Loc
   assert.equal(own.elements.get('#next').hidden,true,'the carpenter is in; the lit bridge still holds');
   const held=until('!next.hidden');
   assert.ok(Math.abs(held/60-game('level.payoffHold'))<.05,'held '+held/60+' s');
-  // Boards without the polished treatment keep their old cut and dock feedback.
-  game('cleared=4;startLevel(4);cut(0);for(let i=0;i<30;i++)advance(1/60)');
+  // Every board has the polished treatment; the opening keeps its old cut and dock feedback.
+  game('startLevel(TUTORIAL);cut(0);for(let i=0;i<30;i++)advance(1/60)');
   assert.equal(game('effects.length+String(ropes[0].cutPoint)'),'0undefined');
-  assert.equal(game('levels.filter(board=>board.polished).map(board=>board.name).join()'),'Workshop,Bakery,Mill,Sluice');
+  assert.equal(game('levels.filter(board=>board.polished).map(board=>board.name).join()'),'Workshop,Bakery,Mill,Sluice,Locks');
 }
 // Workshop art set: only the Workshop uses it, its images come from art/workshop, and
 // the bank fit keeps the painted door and window on the board. Until the images load
@@ -1404,6 +1482,40 @@ for(const reduced of [false,true]){
   assert.equal(game('outcome'),'won');
   assert.equal(own.elements.get('#next').hidden,false);
   assert.equal(game('lanternLitAt.length+crossed+restored'),2);
+}
+// Sluice without a timing strip: going by the lanterns alone wins. Letting go as they turn amber (the gate starts to
+// open) or green (fully open) gets through; late in the green (1.2 s into it) meets the closing gate.
+for(const [cue,wait,result] of [['amber','gateState().label==="Opening"',0,'won'],['green','gateState().label==="Open"',0,'won'],['late green','gateState().label==="Open"',72,'lost']].map(([c,w,d,r])=>[c,[w,d],r])){
+  const {game,until} = gameAt(3);
+  until('gateState().label==="Closed"&&gateTime>2');until(wait[0]);game(`for(let i=0;i<${wait[1]};i++)advance(1/60);cut(0);cut(1)`);
+  until('outcome',900);
+  assert.equal(game('outcome'),result,cue);
+}
+// The Sluice's gate water follows the leaves as drawn: after a late win that docks while the cycle says Closed, the
+// gate winds open and none of its foam is left on open water. The Locks' does too, and theirs counts only the part of each
+// leaf over the water (22 units of it run on into the quay wall): none is left once the leaves are in the walls.
+{
+  const {game,until} = gameAt(3);
+  game('while(gateTime%level.gate.period<2.85)advance(1/60);cut(0);cut(1)');
+  until('outcome',900);
+  assert.equal(game('outcome'),'won');
+  assert.notEqual(game('gateState().label'),'Open','the cycle has moved on by the win');
+  assert.ok(game('gateContactState().span')>0,'the leaves are still out when the raft docks');
+  until('crossed>=.4',600);
+  assert.equal(game('gateContactState().span'),0);
+  assert.equal(game('gateContactState().tipStrength(-1)+gateContactState().tipStrength(1)'),0);
+  game('startLevel(4)');until('gateState().label==="Closing"');
+  assert.equal(game('gateContactState().opening'),game('gateState().opening'));
+  assert.equal(game('leafHidden()'),22);
+  game('startLevel(4)');
+  assert.equal(game('gateContactState().fade'),1,'shut: the whole face is in the water');
+  until('gateState().label==="Open"');
+  assert.equal(game('gateContactState().fade+gateContactState().tipStrength(-1)+gateContactState().tipStrength(1)'),0,'open: the leaves are in the walls');
+  game('startLevel(4)');until('gateState().label==="Opening"');game('cut(0);cut(1);cut(2)');until('rafts[0].phase==="docked"');
+  until('gateState().label==="Opening"');game('cut(3);cut(4);cut(5)');until('outcome',900);
+  assert.equal(game('outcome'),'won');
+  until('crossed>=.4',600);
+  assert.equal(game('gateContactState().fade+gateContactState().tipStrength(-1)+gateContactState().tipStrength(1)'),0,'restored: wound open, no gate foam');
 }
 // Gate-board lines describe timing and causes; none prescribe a cut order.
 {
