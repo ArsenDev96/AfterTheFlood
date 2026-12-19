@@ -23,8 +23,7 @@ warm restoration cue · distant hammering/sawing/planing that continues under th
 The painted boards (Bakery, Mill, Sluice, Locks) reuse the same events for their ropes, rafts, docks, footsteps, doors,
 lanterns and restoration cue; the Locks finale plays a footstep for each of its four walkers (followers quieter) and one door,
 shutter and cue. Once the restored Mill is awake it adds its water and stone beds (`Sfx.mill`). The older single tone
-(`Sfx.tone`, through the same master chain) still plays the three-note chime as any result card appears, and the cut,
-win and dock tones of the opening, which has no polished feedback.
+(`Sfx.tone`, through the same master chain) remains for the low knock of a raft pushed against a gate.
 
 ## Capturing a review video with audio
 `node scripts/serve.cjs --port 8099`, then one of the recorders in `scripts/` (Workshop, Bakery, Sluice, Locks; see README.md), e.g.

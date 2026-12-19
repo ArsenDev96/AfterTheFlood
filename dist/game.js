@@ -20,7 +20,6 @@ const hint=document.querySelector('#hint');
 const next=document.querySelector('#next');
 const gateIndicator=document.querySelector('#gate-indicator'),statusRow=document.querySelector('.status-row');
 const coachText=document.querySelector('#swipe-coach-text');
-const replayIntro=document.querySelector('#replay-intro');
 const chapterList=document.querySelector('#chapter-list');
 const guideEl=document.querySelector('#guide');
 const locationEl=document.querySelector('#location');
@@ -30,7 +29,7 @@ const returnChapter=document.querySelector('#return-chapter');
 const appView=document.querySelector('#app');
 // The header names the place, not the puzzle (the puzzle's own title stays in #objective for
 // screen readers).
-const placeNames={Workshop:'The Workshop',Bakery:'The Bakery',Mill:'The Old Mill',Sluice:'The Sluice Gate',Locks:'The Twin Locks',Opening:'The Crossing'};
+const placeNames={Workshop:'The Workshop',Bakery:'The Bakery',Mill:'The Old Mill',Sluice:'The Sluice Gate',Locks:'The Twin Locks'};
 const romans=['I','II','III','IV','V'];
 // The Reset button is an icon; its words live in its label and in the card's Replay action.
 function setResetLabel(text){
@@ -82,7 +81,7 @@ const levels=[
     // recoils, the rope left on a raft twangs as it takes the load, docking splashes and
     // settles, lanterns flare as the carpenter passes, and the lit bridge holds a moment
     // before the panel.
-    polished:true, payoffHold:1.2,
+    payoffHold:1.2,
     // The approved dusk scene from its own art set (see "Workshop art" below): deep teal
     // water, cool banks with one lantern lit and the workshop dark; on the win the light
     // runs along the new bridge to the workshop door as it opens.
@@ -93,7 +92,7 @@ const levels=[
     feedback:{rafts:['left raft','right raft'],gaps:['gap 1','gap 2']},
     markers:['#ffd27f','#9fe6d6'],
     hint:'Ropes you leave tied keep pulling, so the order you cut them changes where a raft swings. The right raft can only seat once the left one has docked.',
-    water:['#153440','#286a70','#113c49'], lamp:'#ffbd68',
+    water:['#153440','#286a70','#113c49'],
     // The water's edge of workshop-banks.webp every 10 rows down to the bridge (measured from
     // the art's alpha, as measureShore does): rafts stop against these walls (keepOffQuay), so
     // neither one rides up onto a quay, even while it swings on a rope tied there.
@@ -133,12 +132,12 @@ const levels=[
     // Built with the Workshop's physical rendering (crafted) and its dusk light on the Bakery's
     // own banks (bakery-banks.webp, see "Bakery" in the rendering section). The baker crosses,
     // turns up the cobbled lane between the quay's coping stones and the table, and steps in at the door.
-    crafted:true, polished:true, entrance:true, payoffHold:1.2,
+    crafted:true, entrance:true, payoffHold:1.2,
     route:[[34,484],[417,484],[418,447],[417,412],[419,388],[426,367],[434,350],[437,341]], quayPace:70, doorSpot:[437,343], walker:'baker', walkerScale:.92,
     payoffTitle:'The bakery is open', payoffText:'Warm bread is on the counter again. The watermill is next.',
     intro:'A rope you leave tied keeps steering its raft. Cut a raft’s last rope and it is committed to its path.',
     hint:'Use short swipes when ropes sit close together. A line lower down can change the way a raft turns.',
-    water:['#26374c','#426c7a','#29394e'], lamp:'#ffbc93',
+    water:['#26374c','#426c7a','#29394e'],
     feedback:{rafts:['left raft','right raft'],gaps:['the left gap','the right gap']},
     markers:['#ffd27f','#9fe6d6'],
     // Fitted to the river the bank art leaves open (about x 66-362 mid-board, 59-376 at the
@@ -171,7 +170,7 @@ const levels=[
     name:'Mill', title:'Reach the old watermill',
     victory:'The crossing is whole! The miller can walk to the old watermill.',
     payoff:'mill',
-    crafted:true, set:'mill', polished:true, entrance:true, payoffHold:3.4, walker:'miller',
+    crafted:true, set:'mill', entrance:true, payoffHold:3.4, walker:'miller',
     // The way in: along the deck, up the cobbles between the coping and the millstone, to the mill door.
     route:[[34,484],[394,484],[398,452],[406,416],[424,390],[443,376],[457,367]], quayPace:70, doorSpot:[457,368], walkerScale:.92,
     // The space the painted waterwheel occupies (nothing is drawn for it).
@@ -179,7 +178,7 @@ const levels=[
     payoffTitle:'The watermill is running', payoffText:'Flour for the bakery again. The sluice gate is next.',
     intro:'The middle section rests on the two outer rafts. Its gap opens once both of them are docked.',
     hint:'The outer rafts support the middle section. Watch its angle as it drifts.',
-    water:['#18364a','#337b7b','#1d4d56'], lamp:'#ffe19c',
+    water:['#18364a','#337b7b','#1d4d56'],
     feedback:{rafts:['left raft','right raft','middle section'],gaps:['the left gap','the right gap','the middle gap']},
     markers:['#ffd27f','#f6b59a','#9fe6d6'],
     pier:68, pierRight:142, pierShore:[60,141], lanterns:[90,146,260,316],
@@ -214,11 +213,11 @@ const levels=[
     name:'Sluice',title:'Pass the sluice gate',victory:'Through the gate and docked! The sluice keeper is crossing.',
     intro:'The gate opens and closes on a cycle. The raft has to reach it while the way is open.',
     hint:'Watch the gate and the lanterns on its posts: red when it is shut, amber while it opens, green when it is open, flashing orange while it closes. A loose raft takes about a second to reach the gate, so let it go once the lanterns turn amber, or early in the green. Late in the green it meets the closing gate.',
-    water:['#18364a','#337b7b','#1d4d56'],lamp:'#ffe19c',
+    water:['#18364a','#337b7b','#1d4d56'],
     gate:{x:203,y:305,reach:140,shore:[70,339],period:7.2,opens:1.1,openAt:1.8,closes:4.05,closedAt:4.75},
     feedback:{rafts:['raft'],gaps:['the dock']},
     payoff:'sluice', walkTo:420,
-    crafted:true, set:'sluice', polished:true, entrance:true, payoffHold:3.4, walker:'keeper',
+    crafted:true, set:'sluice', entrance:true, payoffHold:3.4, walker:'keeper',
     // The way in: along the deck, up the cobbles beside the coping, to the control house door.
     route:[[34,484],[372,484],[376,452],[386,418],[408,386],[432,356],[444,342],[452,334]], quayPace:70, doorSpot:[452,334], walkerScale:.92,
     pier:153, pierRight:227, pierStart:58, pierShore:[60,141], lanterns:[96,141,265,310],
@@ -246,7 +245,7 @@ const levels=[
     feedback:{rafts:['left raft','right raft'],gaps:['lock A','lock B']},
     markers:['#ffd27f','#9fe6d6'], letters:['A','B'],
     payoff:'locks',
-    crafted:true, set:'locks', polished:true, payoffHold:1.4,
+    crafted:true, set:'locks', payoffHold:1.4,
     // The chapter's finale (V6.2, see "Locks: the finale"): the keeper leads the carpenter, the baker and the miller in from the left
     // quay, over the whole crossing and into the lock-keeper's house on the right quay. Gaps are along the route, lanes across the deck.
     parade:{route:[[-40,484],[428,484],[447,471],[461,462]], pace:76, walkers:[
@@ -272,30 +271,9 @@ const levels=[
     ]
   }
 ];
-// The opening: a short Workshop scene that is not one of the five boards, so the
-// board list, the nav and the saved 'cleared' count are untouched by it. One moored
-// raft, one rope, one gap between longer piers and a gentle, steady current. The raft
-// holds still until the rope is cut, so the drift after the cut is always the same and
-// docks; the panel waits for the carpenter to cross and the workshop to light up.
-const TUTORIAL=-1;
-const tutorialLevel={
-  tutorial:true,
-  current:{kind:'calm',y:118},
-  name:'Opening', title:'Bring the carpenter home', victory:'Docked! The carpenter is crossing to the workshop.',
-  intro:'Cut the rope. The current will carry the raft into the gap.',
-  hint:'Swipe across the rope, or press its Cut button below. The current does the rest.',
-  water:['#153440','#286a70','#113c49'], lamp:'#ffbd68', pier:152, walkTo:446, payoff:'opening',
-  payoffTitle:'The workshop is lit', payoffText:'Next, the Workshop moorings. There, the order you cut ropes matters.',
-  coach:{text:'Swipe across the rope to free the raft',top:'7%'},
-  rafts:[
-    { x:216,y:232,rotation:-.05,target:240,halfWidth:87,lines:[
-      hold('Mooring rope',44,154,[-62,-14])
-    ] }
-  ]
-};
 let stage=0, level, rafts, ropes, buttons, particles, pointer, lastPoint, trail, elapsed, outcome, crossed, entered=0, awake=0, parade=0, paradeSeen=[], paradeDone=false, smokeStart=null, soundOn=false;
 let cleared=0, accumulator=0, wake=[], foam=[], gateTime=0;
-let firstCutMade=false, tutorialDone=false, returning=false, restored=0, keyboardCut=false;
+let firstCutMade=false, restored=0, keyboardCut=false;
 let freshBoard=-1, lastLoss=null;
 // Workshop polish: short-lived marks (cut flashes, dock ripples and seams), when each
 // bridge lantern lit, and the pause between the finished payoff and the result panel.
@@ -307,11 +285,8 @@ let arrivals=[];
 // What every board looks like restored, for the chapter screen.
 const chapterLines=['Workshop reopened','Bakery open','Watermill running','Sluice gate working','Locks working'];
 try{
+  // A player who has never cut a rope gets the swipe demonstration on the Workshop's first rope.
   firstCutMade=localStorage.getItem('after-the-flood-first-cut')==='1';
-  // '1' = finished, 'skipped' = the player chose a board during the opening.
-  tutorialDone=['1','skipped'].includes(localStorage.getItem('after-the-flood-tutorial'));
-  // Saves from before the opening existed resume their board instead of replaying it.
-  returning=localStorage.getItem('after-the-flood-cleared')!=null||firstCutMade;
   // A count outside 0..5 (an edited save, or one from a longer board list) is brought into range, not
   // dropped: 9 is the finished chapter, -1 the start. Anything that is not a number counts as 0.
   const value=Number(localStorage.getItem('after-the-flood-cleared'));
@@ -321,10 +296,7 @@ const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const levelButtons=levels.map(({name},i)=>{
   const button=document.createElement('button');
   button.innerHTML='<span class="num">'+romans[levelNav.children.length]+'</span><span class="name">'+(placeNames[name]??name)+'</span><span class="state"></span>';
-  button.addEventListener('click',()=>{
-    if(stage===TUTORIAL&&!tutorialDone)skipTutorial();
-    startLevel(i);
-  });
+  button.addEventListener('click',()=>startLevel(i));
   levelNav.append(button);
   return button;
 });
@@ -335,13 +307,6 @@ function updateLevelButtons(){
     button.dataset.cleared=String(i<cleared);
     button.dataset.fresh=String(i===freshBoard);   // just unlocked: highlighted until visited
   });
-}
-function skipTutorial(){
-  tutorialDone=true;
-  try{
-    localStorage.setItem('after-the-flood-tutorial','skipped');
-    if(firstCutMade)localStorage.setItem('after-the-flood-first-cut','1');
-  }catch{}
 }
 function updateProgress(){
   const count=rafts.filter(raft=>raft.phase==='docked').length;
@@ -362,19 +327,18 @@ function showSwipeCoach(show){
     swipeCoach.style.setProperty('--swipe-y',y/height*100+'%');
     swipeCoach.style.setProperty('--swipe-angle',angle+'rad');
   }
-  coachText.textContent=level.coach?.text??'Swipe a finger across a rope';
-  swipeCoach.style.setProperty('--coach-top',level.coach?.top??'28%');
+  coachText.textContent='Swipe a finger across a rope';
+  swipeCoach.style.setProperty('--coach-top','28%');
   swipeCoach.hidden=!show;
   swipeToggle.textContent=show?'Hide swipe demo':'Show swipe demo';
   swipeToggle.setAttribute('aria-expanded',String(show));
 }
 swipeToggle.addEventListener('click',()=>showSwipeCoach(swipeCoach.hidden));
-replayIntro.addEventListener('click',()=>startLevel(TUTORIAL));
 
 function startLevel(i){
-  if(i!==TUTORIAL&&(i<0||i>=levels.length||i>cleared))return;
+  if(i<0||i>=levels.length||i>cleared)return;
   arrivals=[];
-  stage=i;level=i===TUTORIAL?tutorialLevel:levels[i];setCarpenterRoute();
+  stage=i;level=levels[i];setCarpenterRoute();
   if(pointer!=null&&canvas.hasPointerCapture(pointer))canvas.releasePointerCapture(pointer);
   releasePageHeight();
   ropes=[];
@@ -422,15 +386,14 @@ function startLevel(i){
   if(freshBoard===i)freshBoard=-1;
   objective.textContent=level.title;hint.textContent=level.hint;
   if(locationEl)locationEl.textContent=placeNames[level.name]??level.name;
-  if(chapterEl)chapterEl.textContent=level.tutorial?'PROLOGUE':'CHAPTER I';
+  if(chapterEl)chapterEl.textContent='CHAPTER I';
   gateTime=0;gateIndicator.hidden=!level.gate;
   statusRow?.classList?.toggle('lamps',leafGate());   // the Sluice's and the Locks' status words carry a lamp dot
   updateGateIndicator();
   next.hidden=true;
-  next.textContent=level.tutorial?'Continue'
-    :stage<levels.length-1?'Continue to '+levels[stage+1].name:'Replay from Workshop';
+  next.textContent=stage<levels.length-1?'Continue to '+levels[stage+1].name:'Replay from Workshop';
   swipeToggle.disabled=false;
-  showSwipeCoach(Boolean(level.tutorial)||!firstCutMade);
+  showSwipeCoach(!firstCutMade);
   updateProgress();updateLevelButtons();updateGroupCut();paintWater();
 }
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -486,7 +449,7 @@ function cut(index,point){
   rope.cut=true;rope.stub=end;rope.cutAt=elapsed;buttons[index].disabled=true;
   if(!firstCutMade){
     firstCutMade=true;
-    if(!level.tutorial)try{localStorage.setItem('after-the-flood-first-cut','1');}catch{}
+    try{localStorage.setItem('after-the-flood-first-cut','1');}catch{}
   }
   if(!swipeCoach.hidden)showSwipeCoach(false);
   swipeToggle.disabled=ropes.every(rope=>rope.cut);
@@ -495,20 +458,18 @@ function cut(index,point){
     const direction=i*2.399, speed=29+i*11;
     particles.push({ ...point,vx:Math.cos(direction)*speed,vy:Math.sin(direction)*speed,color:ropeColor,life:.42 });
   }
-  if(level.polished){
-    // Where the rope parted, as a vector from its raft end, so both frayed pieces can recoil.
-    rope.cutPoint={x:point.x,y:point.y};rope.cutRotation=owner.rotation;
-    effects.push({kind:'snap',x:point.x,y:point.y,at:elapsed,life:.26,
-      angle:Math.atan2(end.y-rope.y,end.x-rope.x)});
-    const shore=workshopLayers?.shore,row=Math.max(0,Math.min(height-1,Math.round(end.y)));
-    if(shore&&end.x>shore.left[row]+4&&end.x<shore.right[row]-4)           // the raft's end of the rope falls in the river
-      effects.push({kind:'plip',x:end.x,y:end.y+4,at:elapsed+.2,life:.95});
-    fx('cut',panOf(point.x),Boolean(rope.working));   // the crack and the freed end's whip
-  }else playTone(330+index*51,.085,'triangle');
+  // Where the rope parted, as a vector from its raft end, so both frayed pieces can recoil.
+  rope.cutPoint={x:point.x,y:point.y};rope.cutRotation=owner.rotation;
+  effects.push({kind:'snap',x:point.x,y:point.y,at:elapsed,life:.26,
+    angle:Math.atan2(end.y-rope.y,end.x-rope.x)});
+  const shore=workshopLayers?.shore,row=Math.max(0,Math.min(height-1,Math.round(end.y)));
+  if(shore&&end.x>shore.left[row]+4&&end.x<shore.right[row]-4)           // the raft's end of the rope falls in the river
+    effects.push({kind:'plip',x:end.x,y:end.y+4,at:elapsed+.2,life:.95});
+  fx('cut',panOf(point.x),Boolean(rope.working));   // the crack and the freed end's whip
   const raft=rafts[rope.raft];
   if(raft.phase!=='docked'&&!raft.release&&attachedLines(raft).length===0)
     raft.release={hung:raft.hangTime>.9,held:raft.heldBefore,againstGate:Boolean(raft.againstGate)};   // how the raft was let go
-  if(level.polished&&raft.release&&!raft.releaseHeard){raft.releaseHeard=true;fx('release',panOf(raft.x));}
+  if(raft.release&&!raft.releaseHeard){raft.releaseHeard=true;fx('release',panOf(raft.x));}
   if(raft.phase!=='docked'&&level.feedback){
     raft.noted=false;
     message.textContent=cutFeedback(raft);
@@ -658,13 +619,8 @@ function finish(result,reason){
   swipeToggle.disabled=true;
   if(won&&level.payoff){
     for(const button of buttons)button.disabled=true;
-    if(level.tutorial)completeTutorial();
-    else saveCleared();
+    saveCleared();
     message.textContent=reason;
-    if(!level.polished){
-      playTone(523,.32,'sine',.05);
-      playTone(659,.34,'sine',.05,.085);
-    }
     // Reduced motion: the carpenter is already home and the light already on.
     if(reducedMotion){
       crossed=1;entered=1;awake=1;restored=1;parade=paradeEnd();presentPayoffResult();
@@ -687,22 +643,12 @@ function finish(result,reason){
   if(reducedMotion){crossed=1;entered=1;awake=1;}
   saveCleared();
   next.hidden=stage===levels.length-1;
-  playTone(523,.32,'sine',.05);
-  playTone(659,.34,'sine',.05,.085);
-  playTone(784,.46,'sine',.05,.17);
 }
 function saveCleared(){
   if(stage+1>cleared&&stage+1<levels.length)freshBoard=stage+1;
   cleared=Math.max(cleared,stage+1);
   try{localStorage.setItem('after-the-flood-cleared',String(cleared));}catch{}
   updateLevelButtons();
-}
-function completeTutorial(){
-  tutorialDone=true;
-  try{
-    localStorage.setItem('after-the-flood-tutorial','1');
-    localStorage.setItem('after-the-flood-first-cut','1');
-  }catch{}
 }
 // Shown once the scene's payoff has played: Replay, and Continue to the next board.
 function presentPayoffResult(quiet=false){
@@ -722,12 +668,12 @@ function presentPayoffResult(quiet=false){
   readoutSlot.append(readout);
   next.hidden=false;
   if(quiet)return;
-  if(!level.polished)playTone(784,.46,'sine',.05);
   // The pressed Cut button is disabled by now, so keyboard players land on Continue.
   if(keyboardCut)(chapterEnd?returnChapter:next).focus({preventScroll:true});
 }
 // The chapter's last card (V6.2): it opens the way back to the chapter (Return to Chapter, the list of places) with the two replays
-// beside it, and the dock grows to hold it whole (#app[data-finale], see game.css). The swipe line has no place under it.
+// beside it; it opens over the board like every card (#app[data-finale] only sets its layout, see game.css). The guidance line
+// has no place under it.
 function showFinaleCard(on){
   if(appView){if(on)appView.dataset.finale='true';else delete appView.dataset.finale;}
   if(returnChapter)returnChapter.hidden=!on;
@@ -746,14 +692,12 @@ function showChapterComplete(){
 function dock(raft){
   setPhase(raft,'docked');
   updateGroupCut();
-  if(level.polished){
-    raft.settledAt=elapsed;                       // drawRaft bobs it briefly
-    if(!reducedMotion)effects.push({kind:'lap',x:raft.target,half:raft.halfWidth,at:elapsed,life:1.2});
-    if(!reducedMotion)for(const k of [0,1])
-      effects.push({kind:'ripple',x:raft.target,y:bridgeY+4,at:elapsed+k*.16,life:.8,rx:raft.halfWidth+8,grow:44});
-  }
+  raft.settledAt=elapsed;                       // drawRaft bobs it briefly
+  if(!reducedMotion)effects.push({kind:'lap',x:raft.target,half:raft.halfWidth,at:elapsed,life:1.2});
+  if(!reducedMotion)for(const k of [0,1])
+    effects.push({kind:'ripple',x:raft.target,y:bridgeY+4,at:elapsed+k*.16,life:.8,rx:raft.halfWidth+8,grow:44});
   const everyDocked=updateProgress()===rafts.length;
-  if(level.polished)fx('dock',panOf(raft.target),everyDocked);
+  fx('dock',panOf(raft.target),everyDocked);
   if(everyDocked)finish('won',level.victory);
   else if(level.feedback){
     const index=rafts.indexOf(raft);
@@ -768,10 +712,8 @@ function dock(raft){
     const out=rafts.filter(other=>other.phase==='held'&&!other.needs&&!dependents.includes(other));
     if(!dependents.length&&out.length)text+=` ${capital(theRafts(out))} ${out.length>1?'are':'is'} still out.`;
     message.textContent=text;
-    if(!level.polished)playTone(174,.18,'triangle');
   }else{
     message.textContent='Raft docked. Bring in the remaining rafts.';
-    if(!level.polished)playTone(174,.18,'triangle');
   }
 }
 // A board's quay walls as measured from its bank art: the water's edge on each side every
@@ -811,7 +753,6 @@ function tighten(rope,raft){
 const ramp=value=>ease(Math.max(0,Math.min(1,value)));
 // Currents belong to the river. Launch position and momentum determine where a raft arrives.
 function riverSideFlow(x,y){
-  if(level.current.kind==='calm')return 12+3*Math.sin(y/80+x/110);
   if(level.current.kind==='sluice')return 3*Math.sin(y/72+x/100);
   if(level.current.kind==='mill'){
     const c=level.current.center??240;      // the river's middle: the current bends towards it
@@ -969,7 +910,7 @@ function advanceCurrent(dt){
           (raft.needs??[]).every(support=>rafts[support].phase==='docked')){
         raft.contact={x:raft.x,y:raft.y,rotation:raft.rotation};
         raft.vx=0;raft.vy=0;raft.spin=0;
-        if(level.polished)contactSplash(raft,index);
+        contactSplash(raft,index);
         setPhase(raft,'seating',level.feedback
           ?`The ${raftName(raft)} is settling into ${gapName(raft)}.`
           :'The raft is settling into the mooring.');
@@ -1074,15 +1015,15 @@ function emitWake(raft,index){
 function trailWake(raft,dt){
   const speed=Math.hypot(raft.vx,raft.vy);
   if(reducedMotion||speed<26)return;
-  if(level.polished)sampleWakeTrail(raft,speed);
+  sampleWakeTrail(raft,speed);
   raft.wakeTime+=dt;
-  if(raft.wakeTime<(level.polished?.05:.075))return;
+  if(raft.wakeTime<.05)return;
   raft.wakeTime=0;
   const dx=raft.vx/speed,dy=raft.vy/speed;
   for(const side of [-1,1]){
     const offset=raft.halfWidth*.64*side;
     wake.push({x:raft.x-dx*22+dy*offset,y:raft.y-dy*22-dx*offset,
-      vx:dy*22*side,vy:-dx*22*side,angle:Math.atan2(dy,dx),life:0,strong:level.polished});
+      vx:dy*22*side,vy:-dx*22*side,angle:Math.atan2(dy,dx),life:0,strong:true});
   }
 }
 // --- Contact water (all five levels) -----------------------------------------
@@ -1384,19 +1325,19 @@ function advance(dt){
       payoffWait-=dt;
       if(payoffWait<=0){payoffWait=0;presentPayoffResult();}
     }
-    if(level.polished){lightLanterns();if(!reducedMotion)fx('motion',0);}
+    lightLanterns();if(!reducedMotion)fx('motion',0);
     if(level.entrance){carpenterSteps();awakenWorkshop(dt);}
     expireEffects();
     updateGateIndicator();return;
   }
-  if(outcome){if(level.polished)fx('motion',0);return;}
+  if(outcome){fx('motion',0);return;}
   accumulator+=dt;
   while(accumulator>=simulationStep&&!outcome){
     advanceCurrent(simulationStep);
     accumulator-=simulationStep;
   }
   if(!reducedMotion&&!outcome)emitContactBubbles(dt);
-  if(level.polished&&!outcome){
+  if(!outcome){
     watchRopeLoad(dt);
     // The fastest raft sets the sound of the water; it keeps its place across the board.
     let fastest=0,at=0;
@@ -1512,8 +1453,8 @@ const imageReady=image=>image.complete&&image.naturalWidth>0;
 // --- Workshop art ----------------------------------------------------------------
 // The Workshop board has its own painted set (art/workshop): a dusk water plate, banks
 // whose near-bank lantern is already lit, a raft, and the lit workshop interior for the
-// open door. The opening and the other boards keep the canal art above. Water and banks
-// are prepared once, after loading; if they are not ready yet the canal art is drawn.
+// open door. Water and banks are prepared once, after loading; until they are ready the canal art
+// above stands in (as it does for every board).
 // The Bakery's banks: one painted plate for the whole board (1122x1402, the board's own 4:5),
 // placed at (0,0) without any fit. Its river is transparent; the water is the Workshop's.
 const bakeryArt={banks:document.createElement('img')};
@@ -2187,7 +2128,7 @@ function drawWaterLayers(){
   else ctx.drawImage(tile,0,0);
   drawWake();
   drawContactWater();
-  if(level.polished)drawWaterEffects();
+  drawWaterEffects();
   if(workshop){
     ctx.drawImage(workshop.shade,0,0,width,height);
     drawWorkshopGlints();
@@ -2247,23 +2188,7 @@ function drawFallbackBank(){
   }
 }
 function drawPier(edge){
-  if(crafted())return drawPierDusk(edge);
-  drawPierPlain(edge);
-}
-function drawPierPlain(edge){
-  rect(6,470,edge-5,23,4,'#15242b9c');
-  rect(6,469,edge-6,21,4,'#503727');
-  const deck=ctx.createLinearGradient(0,466,0,486);
-  deck.addColorStop(0,'#bd9067');deck.addColorStop(.57,'#987052');deck.addColorStop(1,'#75513e');
-  rect(6,466,edge-6,20,4,deck);
-  for(let x=13;x<edge-4;x+=11){
-    line(x,468,x,484,'#523d34',1.1);
-    line(x+2,469,x+2,483,'#edd1a153',.85);
-    circle(x+7,470,1,'#322e2d');circle(x+7,482,1,'#322e2d');
-  }
-  for(const y of [465,487]){
-    circle(edge-9,y,5.3,'#443432');circle(edge-9,y-1,3.6,'#a68565');
-  }
+  drawPierDusk(edge);
 }
 function drawWorld(){
   drawWaterLayers();
@@ -2278,51 +2203,14 @@ function drawWorld(){
     if(workshopLayers){drawDepth();drawMist();}
     return;            // the Workshop's lights are its lanterns, window and door
   }
-  if(level.crafted){
-    // The piers sit in the same dusk, then the Workshop's depth and mist.
-    ctx.fillStyle='#0b1c2652';ctx.fillRect(0,463,width,28);
-    if(craftedLayers()){drawDepth(level.bankLamp??bakeryStreetLamp);drawMist();}
-    return;
-  }
-  drawWorkshopLight();
-  const lampOn=outcome==='won'&&(!level.tutorial||restored>0);
-  if(lampOn){
-    ctx.globalAlpha=level.tutorial?restored:1;
-    const glow=ctx.createRadialGradient(429,465,2,429,465,72);
-    glow.addColorStop(0,level.lamp+'b0');glow.addColorStop(.32,level.lamp+'45');glow.addColorStop(1,level.lamp+'00');
-    circle(429,465,72,glow);
-    ctx.globalAlpha=1;
-  }
-  circle(419,462,4,lampOn?'#fff3bf':'#b08962');
-}
-// The workshop is the house beside the bridge on the right-bank art. In the opening its
-// window glass and lantern (measured from canal-right-bank.png, canvas units) start dark
-// and warm up once the carpenter reaches the door. Only drawn over the real bank art.
-const workshopGlass=[[412,376,22,36,4],[452,372,22,22,7],[472,374,8,28,3]];
-function drawWorkshopLight(){
-  if(!level.tutorial||!imageReady(canalRightArt))return;
-  const lit=outcome==='won'?restored:0;
-  if(lit<1){
-    for(const [x,y,w,h,r] of workshopGlass){
-      ctx.globalAlpha=.45*(1-lit);rect(x-2,y-2,w+4,h+4,r+2,'#18232c');
-      ctx.globalAlpha=.8*(1-lit);rect(x,y,w,h,r,'#1d2a33');
-    }
-    ctx.globalAlpha=1;
-  }
-  if(lit>0){
-    ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=lit;
-    for(const [x,y,r] of [[423,394,40],[462,383,34],[452,466,52]]){
-      const glow=ctx.createRadialGradient(x,y,1,x,y,r);
-      glow.addColorStop(0,'#ffc46e70');glow.addColorStop(.45,'#ffb45e2c');glow.addColorStop(1,'#ffb45e00');
-      circle(x,y,r,glow);
-    }
-    ctx.restore();
-  }
+  // Every other board is crafted: the piers sit in the same dusk, then the Workshop's depth and mist.
+  ctx.fillStyle='#0b1c2652';ctx.fillRect(0,463,width,28);
+  if(craftedLayers()){drawDepth(level.bankLamp??bakeryStreetLamp);drawMist();}
 }
 // --- Physical rendering helpers (reusable by every level) ------------------------------
 // Rendering only: nothing here reads or writes a raft's logical position, rotation, ropes or
-// docking state. A level opts in with its own flag (the Workshop: level.dusk, the Bakery: level.crafted); the plain
-// vector drawing is still used everywhere else.
+// docking state. A level opts in with its own flag (the Workshop: level.dusk, the others: level.crafted); the plain
+// vector drawing is only the stand-in until a board's art has loaded.
 //   raftSprite(span)       a raft's painted art, once, at 2x: tinted for dusk, wet rim, shadow
 //   raftSway(raft,index)   buoyancy, drift roll and the settling after a rope lets go
 //   drawRaftWater()        bow swell, flank ripples and trailing wake from the raft's velocity
@@ -2677,10 +2565,6 @@ function drawRaft(raft){
       ctx.beginPath();ctx.roundRect(x0-1,y0-1,sp.w+2,sp.h+2,10);ctx.stroke();
       ctx.setLineDash([]);ctx.globalAlpha=1;
     }
-  }else if(false){
-    // The Workshop raft: the planks of workshop-raft.webp (inside its transparent
-    // padding, plus a few pixels for the soft edge) in the usual raft bounds.
-    ctx.drawImage(workshopArt.raft,55,133,2063,462,-span-1,-28,(span+1)*2,56);
   }else if(imageReady(raftArt)){
     ctx.drawImage(raftArt,-span-1,-28,(span+1)*2,56);
   }else{
@@ -2706,7 +2590,6 @@ function drawRaft(raft){
   }
 }
 function drawMoorings(){
-  if(level.tutorial)drawTutorialGap();
   if(level.markers)return drawGapMarkers();
   ctx.setLineDash([7,6]);ctx.lineWidth=1.7;ctx.strokeStyle='#ffe1a4c7';
   for(const raft of rafts){
@@ -2828,18 +2711,6 @@ const workshopBridgeLanterns=[102,184,270,347];
 // The bridge lanterns of the board in play (the Mill stands them over its own gap).
 const bridgeLampXs=()=>level?.lanterns??workshopBridgeLanterns;
 const workshopLanternSprites=[[111,78,175,337],[479,78,175,337]];
-// The house door beside the bridge standing open on a warm interior.
-function drawOpenDoor(alpha){
-  if(alpha<=0||!imageReady(canalRightArt))return;
-  ctx.save();ctx.globalAlpha=alpha;
-  const doorway=ctx.createLinearGradient(0,396,0,464);
-  doorway.addColorStop(0,'#ffd38a');doorway.addColorStop(1,'#e98f45');
-  ctx.fillStyle=doorway;ctx.beginPath();ctx.roundRect(448,398,20,66,[10,10,1,1]);ctx.fill();
-  ctx.globalCompositeOperation='lighter';
-  const spill=ctx.createRadialGradient(456,462,2,456,462,46);
-  spill.addColorStop(0,'#ffc26e80');spill.addColorStop(1,'#ffc26e00');
-  circle(456,462,46,spill);ctx.restore();
-}
 // --- Bakery (level.crafted) -------------------------------------------------------------------
 // The Bakery is drawn with the Workshop's components, in the Workshop's order and at its dusk: water plate,
 // shore shadow, glints and ripples, then the Bakery's own painted banks (bakery-banks.webp, from
@@ -3303,8 +3174,7 @@ function drawBakeryCrafted(){
 // painted ones in the bank art; nothing is drawn over them.
 function drawBakeryPayoff(){
   if(level.payoff!=='bakery'||outcome!=='won')return;
-  if(level.crafted)return drawBakeryCrafted();
-  drawOpenDoor(restored);
+  drawBakeryCrafted();
 }
 // The wheel is part of the painted banks and does not move.
 // --- Mill: the door ---------------------------------------------------------------------------------
@@ -3362,9 +3232,9 @@ function drawGatePayoff(){
 }
 function drawWorkshopPayoff(){
   if(level.payoff!=='workshop'||outcome!=='won')return;
-  if(level.dusk)drawWorkshopDoorSpill();
+  drawWorkshopDoorSpill();
   drawBridgeLanterns();
-  if(level.dusk)drawDoorOpening(restored);else drawOpenDoor(restored);
+  drawDoorOpening(restored);
 }
 // The door lights the right quay once the carpenter gets there.
 function drawWorkshopDoorSpill(){
@@ -3641,24 +3511,6 @@ function drawTopEffects(){
     }
   }
   ctx.globalAlpha=1;
-}
-// The opening's single gap: a warm wash, a label and arrows over the mooring until a
-// raft seats there. The arrows bob gently unless the player prefers reduced motion.
-function drawTutorialGap(){
-  const raft=rafts[0];
-  if(raft.phase==='docked'||raft.phase==='seating')return;
-  const left=raft.target-raft.halfWidth+3,span=raft.halfWidth*2-6;
-  const pulse=reducedMotion?.5:.5+.5*Math.sin(elapsed*3);
-  ctx.globalAlpha=.12+.1*pulse;rect(left,bridgeY-23,span,45,5,'#ffd58a');
-  ctx.globalAlpha=1;
-  ctx.font='700 14px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.fillStyle='#0d1d24cc';ctx.fillText('Dock here',raft.target+1,bridgeY+1);
-  ctx.fillStyle='#ffe7b8';ctx.fillText('Dock here',raft.target,bridgeY);
-  const bob=reducedMotion?0:3*Math.sin(elapsed*3);
-  for(const dx of [-58,58]){
-    const x=raft.target+dx,y=bridgeY-34+bob;
-    line(x-6,y-5,x,y+1,'#ffe1a4c7',2.4);line(x+6,y-5,x,y+1,'#ffe1a4c7',2.4);
-  }
 }
 // --- Sluice gate (V5.2, level.set 'sluice'; the Locks' since V6.1, see locksHead) ------------------------
 // Each arm is a timber leaf made from the rafts' own planks (workshop-raft.webp, toned as the rafts and the
@@ -3945,7 +3797,7 @@ function drawRope(rope){
       return;
     }
   }
-  const twang=level.polished&&rope.working&&rope.loadAt!=null&&!reducedMotion?elapsed-rope.loadAt:1;
+  const twang=rope.working&&rope.loadAt!=null&&!reducedMotion?elapsed-rope.loadAt:1;
   if(twang<.6){
     drawTwang(rope,end,twang);
     ropeEnd(end);
@@ -3957,7 +3809,7 @@ function drawRope(rope){
   }
   line(rope.x,rope.y,end.x,end.y,'#122a34',7);
   line(rope.x,rope.y,end.x,end.y,ropeColor,4);
-  if(level.polished&&rope.working){ctx.globalAlpha=.6;line(rope.x,rope.y,end.x,end.y,'#fff6dc',1.3);ctx.globalAlpha=1;}
+  if(rope.working){ctx.globalAlpha=.6;line(rope.x,rope.y,end.x,end.y,'#fff6dc',1.3);ctx.globalAlpha=1;}
   const runs=Math.floor(Math.hypot(end.x-rope.x,end.y-rope.y)/8);
   const bearing=Math.atan2(end.y-rope.y,end.x-rope.x)+.95;
   const dx=Math.cos(bearing)*1.4,dy=Math.sin(bearing)*1.4;
@@ -4216,7 +4068,7 @@ function drawParade(){
   }
 }
 // Every frame starts from the same drawing state, whatever the last frame, or the last board, left behind (a board that never sets
-// lineCap used to draw with whatever the board before it had last used). Round caps are what the Opening, Workshop, Bakery and
+// lineCap used to draw with whatever the board before it had last used). Round caps are what the Workshop, Bakery and
 // Mill frames end with, so their frames are unchanged; the Sluice now always looks as it did when reached from the Mill.
 function resetDrawingState(){
   ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.filter='none';
@@ -4244,7 +4096,7 @@ function draw(){
   rafts.forEach(drawRaft);
   if(crafted())drawBridgeFinish();
   ropes.forEach(drawRope);
-  if(level.polished)drawTopEffects();
+  drawTopEffects();
   drawPayoff();
   if(outcome==='won'){
     if(level.parade)drawParade();
@@ -4316,18 +4168,12 @@ function move(event){
 // the board under the finger (13 px on a 360 x 740 phone). From the start of a swipe the
 // page keeps at least the height it has, until the board restarts or changes or the
 // window resizes, so the board never moves for that reason. A longer status only adds
-// to the page below the board. In the full-screen view the board is sized to the space
-// left by the status, so during a swipe its area also keeps its size; when the finger
-// lifts it fits the view again, with the whole status in view.
-const page=document.querySelector('main'),boardStage=document.querySelector('.board-stage');
+// to the page below the board.
+const page=document.querySelector('main');
 function steadyBoard(){
-  const expanded=page.classList.contains?.('game-expanded');
   const height=page.offsetHeight;
-  if(!expanded&&height>(parseFloat(page.style.minHeight)||0))page.style.minHeight=height+'px';
-  const stage=boardStage.getBoundingClientRect().height;   // read before pinning: unpinned it has no height of its own
-  if(expanded&&stage){boardStage.style.flex='none';boardStage.style.height=stage+'px';}
+  if(height>(parseFloat(page.style.minHeight)||0))page.style.minHeight=height+'px';
 }
-function releaseBoardStage(){boardStage.style.flex='';boardStage.style.height='';}
 function releasePageHeight(){page.style.minHeight='';}
 globalThis.addEventListener?.('resize',()=>{if(pointer==null)releasePageHeight();});
 canvas.addEventListener('pointerdown',event=>{
@@ -4340,7 +4186,6 @@ canvas.addEventListener('pointerdown',event=>{
 canvas.addEventListener('pointermove',move);
 function endSwipe(){
   pointer=null;
-  releaseBoardStage();
   for(const raft of rafts)delete raft.swipeHold;
 }
 canvas.addEventListener('pointerup',event=>{if(event.pointerId===pointer){move(event);endSwipe();}});
@@ -4348,7 +4193,7 @@ canvas.addEventListener('lostpointercapture',event=>{if(event.pointerId===pointe
 reset.addEventListener('click',()=>startLevel(stage));
 replayAction?.addEventListener('click',()=>startLevel(stage));
 next.addEventListener('click',()=>startLevel(stage===levels.length-1?0:stage+1));
-startLevel(!tutorialDone&&!returning?TUTORIAL:Math.min(cleared,levels.length-1));
+startLevel(Math.min(cleared,levels.length-1));
 if(stage===levels.length-1&&cleared>=levels.length)showChapterComplete();
 draw();
 // --- Contextual guidance ----------------------------------------------------------
@@ -4361,28 +4206,19 @@ function guideFor(){
     if(readout.dataset.result)return null;
     return {key:'won',text:level.payoff==='workshop'?'Watch the workshop come back to life.':'Watch the village come back to life.',stay:true};
   }
-  if(!ropes.some(rope=>rope.cut))return {key:'start',text:level.coach?.text??'Swipe to cut the ropes.',stay:true};
+  if(!ropes.some(rope=>rope.cut))return {key:'start',text:(firstCutMade?'Swipe to cut the ropes.':'Swipe a finger across a rope to cut it.'),stay:true};
   const docked=rafts.filter(raft=>raft.phase==='docked').length,left=rafts.length-docked;
   if(docked===0)return {key:'drift',text:'Let the current carry the raft.'};
   if(left===1)return {key:'last',text:'One more raft to reconnect the bridge.'};
   if(left>1)return {key:'more'+left,text:'Guide the remaining rafts into place.'};
   return null;
 }
-// The line sits a short, fixed distance (20 px) under the board, wherever the board ends up.
-function placeGuide(){
-  const app=document.getElementById('app');
-  if(!app||!guideEl)return;
-  const board=canvas.getBoundingClientRect(),frame=app.getBoundingClientRect();
-  if(board.height)guideEl.style.top=Math.round(board.bottom-frame.top+20)+'px';
-}
-globalThis.addEventListener?.('resize',placeGuide);
-let placeTick=0;
+// The line has its own fixed space under the board (see #guide in game.css), so it never needs placing.
 function updateGuide(){
   if(!guideEl)return;
-  if(++placeTick%30===0)placeGuide();
   const guide=guideFor(),now=performance.now()/1000;
   if(!guide){guideKey='';guideEl.dataset.show='false';return;}
-  if(guide.key!==guideKey){guideKey=guide.key;guideAt=now;guideEl.textContent=guide.text;placeGuide();}
+  if(guide.key!==guideKey){guideKey=guide.key;guideAt=now;guideEl.textContent=guide.text;}
   guideEl.dataset.show=String(guide.stay||now-guideAt<4.5);
 }
 let lastFrame;

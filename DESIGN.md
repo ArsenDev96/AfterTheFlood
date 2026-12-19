@@ -2,7 +2,7 @@
 
 ## Game direction
 
-A portrait, web-first puzzle game. Reconnect a miniature flooded village one location at a time. Chapter I, the village, is complete: an opening scene and five locations (workshop, bakery, watermill, sluice and locks). After the Flood is still the working title.
+A portrait, web-first puzzle game. Reconnect a miniature flooded village one location at a time. Chapter I, the village, is complete: five locations (workshop, bakery, watermill, sluice and locks), starting on the workshop. After the Flood is still the working title.
 
 The player's tool is a swipe that can snap several ropes at once. They choose the order and the path of each swipe. The rope that survives a cut can guide a raft into place. Give players time to inspect the rigging. Once they release a raft, it continues to move with the current.
 
@@ -26,9 +26,9 @@ Still to do before a public release: test on physical phones (touch accuracy, pe
 
 The site is `dist/` as it is, with no build step. Local play, the checks and the asset conventions are in [README.md](README.md); the rendering helpers are in [RENDERING.md](RENDERING.md); sound is in [AUDIO.md](AUDIO.md).
 
-## Opening
+## First play (M1)
 
-A fresh save starts with a short Workshop scene that sits outside the five-board list: one moored raft, one rope, and one marked gap between longer piers in a gentle current. The coach points at that rope; the first cut releases the raft, which always docks. Docking sends the carpenter across the bridge, then the workshop window and lantern light up before Replay and Continue appear (all at once under reduced motion). Continue opens the Workshop board, whose status line explains that cut order matters. Completion is saved as `after-the-flood-tutorial`; saves that already hold `after-the-flood-cleared` or `after-the-flood-first-cut` resume their furthest board instead, and "Replay the opening" under the cut controls is available to everyone. Tapping a board tab during the opening saves `after-the-flood-tutorial=skipped`, so the opening does not return on reload; finishing a later replay records `1`.
+A fresh save starts on the Workshop board. A player who has never cut a rope (no `after-the-flood-first-cut`) gets the swipe demonstration on the Workshop's first rope and the guidance line "Swipe a finger across a rope to cut it."; the first cut retires both for good. The separate opening scene ("The Crossing") and "Replay the opening" have been removed from the game, together with the plain feedback only it used: every board has the full cut, dock and restoration treatment, so the `polished` flag is gone too. There is no Settings sheet and no full-screen toggle: the page already fills the visible viewport, and the installed app runs standalone. The header's last icon is Install game: it opens the browser's own install prompt where there is one (`beforeinstallprompt`), opens the Add to Home Screen steps on iPhone and iPad, and is hidden everywhere else and in the installed app. Older saves resume their furthest board whatever `after-the-flood-tutorial` holds; a save from before the first-cut marker existed sees the demonstration once, on the board it resumes.
 
 ## Workshop (first puzzle)
 
@@ -36,7 +36,7 @@ Moorings: every rope post stands at ground level, never on a roof or wall: the l
 
 Each raft and its gap share a number and colour (1 amber, 2 mint). Gap 2 stays dim and reads "after 1" until raft 1 has docked. While a raft is partly free, the ropes still pulling it glow. The status line names the raft, the rope left on it and the gap: swinging, hanging (and on which side of its gap), settling, docked, and "Gap 2 is open". A loss states the recorded cause (which side of its gap the raft passed, its lower rope gone, let go after hanging, or gap 2 not yet open), and the next attempt opens with "Try again. Last time, ...". These lines never state a cut order; the checks guard that. On a win the carpenter lights lanterns along the bridge and opens the workshop door, then the panel offers Continue to Bakery and the Bakery tab is highlighted until visited.
 
-Workshop polish (this board only, `polished:true`). Each effect starts from its gameplay event:
+Workshop polish (first made for the Workshop, now on every board). Each effect starts from its gameplay event:
 - Cut: a flash ring where the swipe crossed the rope (the rope's midpoint for a Cut button), and both frayed pieces spring back, the post side to its stub and the raft side to its cleat. With sound on, the cut is a short crack plus a twang.
 - Swing: the rope left on a raft twangs the moment it starts pulling (when it begins to glow), keeps a bright strained core while it pulls, and sheds a few drops. The wake runs as two lines from the raft's ends along the path it took.
 - Docking: at first contact with the crossing, both gap edges flash and water splashes off the raft's ends, with a wooden knock and a splash if sound is on. Once seated, the raft bobs briefly and ripples spread from it.
@@ -44,7 +44,7 @@ Workshop polish (this board only, `polished:true`). Each effect starts from its 
 
 Under reduced motion only the fades remain (the cut-point dot and the contact seams), and the panel still appears with the win.
 
-Workshop art (this board only, `dusk:true`). The board uses its own dusk set in `dist/art/workshop`, matched to `reference/approved-workshop.png`. The opening and the other four boards keep the canal art.
+Workshop art (this board only, `dusk:true`). The board uses its own dusk set in `dist/art/workshop`, matched to `reference/approved-workshop.png`. Until it loads, the canal art stands in, as it does for every board.
 - Water: `workshop-water.webp` scrolls downstream like the canal water. The plate does not wrap, so at load its bottom 12 % is faded over its top and the tile is shortened by that band. The current and the wake are unchanged.
 - Banks: `workshop-banks.webp` was painted for a narrower river than this level. `workshopFit` places it without moving any puzzle geometry. The left half moves 6 px out. The right half is remapped row by row: the river side moves about 16 px at the rope rows and about 40 px at the bridge, so the right pier (x 400) meets the quay. The workshop and bench move 3 px, so the door and window stay on the board. The quay between them is eased, which squeezes its cobbles beside the bench. After the fit the right shore is at x≈389 where the right raft starts and x≈412 at the bridge. The left shore is at x≈57 beside the left raft.
 - Waterline shadow: a soft dark band where both banks meet the water (`waterlineShade`), for depth. It is the fitted banks' outline blurred by 12 px, drawn under the banks, so it only falls on the water, at most about 14 of 255 levels darker. It is still, so reduced motion is unaffected.
@@ -102,9 +102,10 @@ Each raft and its lock carry a letter and colour (A amber, B mint); since V6.1 t
 - Over plain `http://` on the LAN the game plays normally. A browser may not offer its own install prompt there, because that needs a secure origin.
 - Gate state at a glance: the Sluice and (since V6.1) the Locks show the state in words with a lamp dot (`.status-row.lamps`) and no timing curve; their gate leaves and lanterns carry the timing.
 - Canvas text a player has to read is drawn at 15–17 canvas units, at least 10.4 CSS px on a 360 px-wide phone. That covers the badges and the "after 1" / "after both 1s" tags (now under the bridge).
-- The chapter card (V6.2) sits in a dock that grows to hold it; the board gives up the room, so the heading, subtitle, the five places (two columns) and all three buttons show without scrolling at 360x740, 390x844 and 430x932.
+- Layout (M1): one column filling the visible viewport (`100dvh`, with `100%` as fallback), padded by the safe-area insets (`--safe-*` from `env(safe-area-inset-*)`, `viewport-fit=cover`, `black-translucent` status bar in the installed app). Top to bottom: the HUD, the status row, the board, a fixed two-line guidance area, and the Restart/Help bar. The board takes the largest 4:5 size that fits what is left (`.play` is a size container), so a browser toolbar appearing or disappearing only rescales it, and the page never scrolls. Guidance text never sits on the board.
+- Result cards (M1): every card, the finale included, is centred over the board on a dark translucent wash (`.board::before`), only after the restoration finishes (unchanged timing). Showing one never moves or resizes the board. A card is limited to the play area and scrolls inside itself if a very short screen ever needs it; in every size tested (down to 375x548 and 360x640) everything fits without scrolling.
 - Mill middle baseline (unchanged physics) with the Cut buttons: the middle seats if the second bank's ropes go within 300 ms of the first bank's (250 ms when the right bank goes first). By swipe, after both supports dock, one stroke across all four seats it in either direction. In headless Chrome at 390×844 and 360×740, 0.3–1.2 s strokes gave 170–820 ms between the first and last cut. `check-puzzles.cjs` pins both, and the keyboard group, so real phone attempts can be compared.
-- The board stays still under a swipe, on every board. A status line that gets shorter used to shorten the page, and on a page scrolled to the bottom the browser then scrolled up, sliding the board 13 px under the finger at 360×740. From the start of a swipe the page now keeps at least its current height (`steadyBoard` in `game.js`) until the board restarts or changes or the window resizes, so a shorter status leaves blank space below instead. A longer status only extends the page below the board. In the full-screen view the board is sized to the space the status leaves, so during a swipe its area also keeps its size. When the finger lifts, it fits the view again, about 6 px at 360×740, with the whole status in view.
+- The board stays still under a swipe, on every board. A status line that gets shorter used to shorten the page, and on a page scrolled to the bottom the browser then scrolled up, sliding the board 13 px under the finger at 360×740. From the start of a swipe the page now keeps at least its current height (`steadyBoard` in `game.js`) until the board restarts or changes or the window resizes, so a shorter status leaves blank space below instead. A longer status only extends the page below the board.
 
 ### Final Mill art
 `art/mill/mill-banks-final.png` -> `dist/art/mill/mill-banks.webp` (lossless). The waterwheel studies before it (V4.3 and V4.4: a separate turning wheel sprite, its pit water and paddle sounds) were dropped, and their code is gone. Shore vs `millQuay`: banks intrude at most 1.3 units on the left and 2.1 on the right (top row only, no rafts there); within the quay's 1-unit margin elsewhere.
@@ -175,11 +176,10 @@ only as the one-figure stand-in other boards show until their walker sprite load
   from the art before the grade, with a soft glow) plus a little warmth on the wall (`drawShutterLight`). The card waits for the last
   walker in and the lit windows, then `payoffHold` (1.4 s): about 11 s from the last dock.
 - Card: "The village is whole again." / "Five crossings restored. One village reunited.", the five places in two columns, then
-  Return to Chapter (opens the chapter's list of places, `ui.js`), Replay Locks and Replay from Workshop. For this card the dock
-  grows to hold it whole (`#app[data-finale]`, `showFinaleCard`) and the board gives up the room: nothing clips at 360x740,
-  390x844 or 430x932. The swipe line is hidden under it. Reduced motion and a reopened finished save show the scene finished.
+  Return to Chapter (opens the chapter's list of places, `ui.js`), Replay Locks and Replay from Workshop. Since M1 it is laid over the board like every
+  other card (`#app[data-finale]` only widens it a little, `showFinaleCard`): nothing clips at 360x740, 390x844 or 430x932. The swipe line is hidden under it. Reduced motion and a reopened finished save show the scene finished.
 - Drawing state: every frame starts from the same canvas state (`resetDrawingState`: alpha, composite, filter, shadow, round line
   caps, joins, dash). A board that never set a property used to draw with whatever the board before it had left; the reset uses the
-  values the Opening, Workshop, Bakery and Mill end their frames with, so their frames are unchanged and the Sluice always looks as
+  values the Workshop, Bakery and Mill end their frames with, so their frames are unchanged and the Sluice always looks as
   it does after the Mill.
 - Recording: `scripts/capture-locks.cjs` (genuine mouse strokes for both rafts, the whole finale and card, with audio).

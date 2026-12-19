@@ -25,7 +25,6 @@ if (review) fs.mkdirSync(review, {recursive: true});
     window.__fps = []; let n = 0, last = performance.now();
     const tick = now => { n++; if (now - last >= 1000) { window.__fps.push(n); n = 0; last = now; } requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
-    localStorage.setItem('after-the-flood-tutorial', '1');
     localStorage.setItem('after-the-flood-first-cut', '1');
     localStorage.setItem('after-the-flood-cleared', '4');
     const Orig = window.AudioContext;

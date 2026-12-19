@@ -22,7 +22,6 @@ const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'wsound-'));
   });
   await cdp.send('Page.startScreencast', {format: 'jpeg', quality: 90, maxWidth: 390, maxHeight: 844, everyNthFrame: 1});
   await page.addInitScript(() => {
-    localStorage.setItem('after-the-flood-tutorial', '1');
     localStorage.setItem('after-the-flood-first-cut', '1');
     const Orig = window.AudioContext;
     window.__audio = {chunks: [], startedAt: 0, peak: 0, windows: []};

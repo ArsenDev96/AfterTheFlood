@@ -23,7 +23,6 @@ helper and keeps the still shading. Restorations are then shown finished.
 
 | Board | Flag | Art (`dist/art/…`) | Prepared layers |
 |---|---|---|---|
-| Opening | `tutorial` | `canal-water.png`, `canal-left-bank.png`, `canal-right-bank.png`, `wood-raft.webp` | none |
 | Workshop | `dusk` | `workshop/workshop-*.webp` (water, banks, raft, doorway, glints, bridge lanterns, carpenter) | `workshopReady()` → `workshopLayers` |
 | Bakery | `crafted` | `bakery/bakery-banks.webp`, `bakery/bakery-baker.webp` | `bakeryReady()` → `bakeryLayers` |
 | Mill | `crafted`, `set:'mill'` | `mill/mill-banks.webp`, `mill/mill-miller.webp` | `millReady()` → `millLayers` |
