@@ -1,9 +1,9 @@
-# Review captures and temporary development artifacts (kept locally, not versioned)
-workshop-review/
-bakery-review/
-mill-review/
-sluice-review/
-locks-review/
+# Review captures, recordings and temporary development artifacts (kept locally, not versioned)
+*-review/
+*.mp4
+*.webm
+# Rejected drafts and retired notes, kept locally (see archive/README.md)
+archive/
 # Applied patch packages from earlier phases
 workshop-light/
 workshop-bridge-lighting/

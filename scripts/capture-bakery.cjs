@@ -1,6 +1,6 @@
 // Records one genuine Bakery solution with its actual game audio: the ropes are cut by real mouse swipes across them
 // (SEQ='[[elapsedSeconds,ropeIndex],...]'); nothing is docked or positioned by script.
-//   node scripts/capture-workshop-sound.cjs <playwright-dir> <ffmpeg-with-x264-aac> <out.mp4>
+//   SEQ=... node scripts/capture-bakery.cjs <playwright-dir> <ffmpeg-with-x264-aac> <out.mp4>
 // Needs the local server (node scripts/serve.cjs) on :8099. Video comes from Playwright's
 // recorder; audio is tapped from the game's own AudioContext output (MediaRecorder) and the
 // two are muxed afterwards. Prints the peak and RMS of what the game produced.

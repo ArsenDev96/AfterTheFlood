@@ -404,12 +404,9 @@ assert.match(run('message.textContent'),/miller can walk to the old watermill/);
 assert.equal(elements.get('#readout').parentElement,elements.get('#readout-slot'));
 assert.equal(run('level.wheel'),undefined);
 assert.equal(run('walkerArt()===millerArt'),true,'the Mill walks the miller');
-assert.equal(run('wheelTurn'),0);
 frames(240);
-assert.equal(run('wheelTurn'),0,'the wheel waits for the miller');
 assert.ok(run('entered')>0,'the walker is on the way from the bridge to the mill door');
 untilCard();
-assert.equal(run('wheelTurn'),0,'the painted wheel is static');
 assert.equal(run('crossed+restored'),2);
 assert.equal(elements.get('#result-title').textContent,'The watermill is running');
 assert.ok(elements.get('#readout').dataset.result,'the result card is shown in the dock');
@@ -761,8 +758,6 @@ for(const [stage,cuts,title,nextText] of [
   assert.equal(own.get('#result-title').textContent,title);
   assert.ok(own.get('#readout').dataset.result,'the result card is shown in the dock');
   assert.equal(own.get('#next').textContent,nextText);
-  game('for(let i=0;i<60;i++)advance(1/60)');
-  assert.equal(game('wheelTurn'),0);
 }
 // Bakery and Mill status lines, across wins, misses and the trap, never state a cut order.
 for(const [stage,plans] of [
@@ -900,11 +895,11 @@ const gameAt = (cleared,reduced=false,extra=[]) => {
   return {store,own,game,watch,
     until:(test,limit=900)=>{let n=0;while(!game(test)&&n<limit){game('advance(1/60)');n++;}return n;}};
 };
-// The gate's numbers and cycle are unchanged, and the strip draws the same states the
+// The gate's numbers and cycle are unchanged, and gateState() gives the same states the
 // simulation uses at every moment of the cycle.
 {
   const {game} = gameAt(5);
-  assert.equal(game('JSON.stringify(levels[3].gate)'),'{"x":203,"y":305,"reach":140,"shore":[70,339],"strip":{"x":100,"y":24,"w":232,"h":22},"period":7.2,"opens":1.1,"openAt":1.8,"closes":4.05,"closedAt":4.75}');
+  assert.equal(game('JSON.stringify(levels[3].gate)'),'{"x":203,"y":305,"reach":140,"shore":[70,339],"period":7.2,"opens":1.1,"openAt":1.8,"closes":4.05,"closedAt":4.75}');
   assert.equal(game('JSON.stringify(levels[4].gate)'),'{"x":240,"y":305,"shore":[60,420],"period":6.8,"opens":1,"openAt":1.7,"closes":3.75,"closedAt":4.45}');
   for(const stage of [3,4]){
     game(`startLevel(${stage})`);
@@ -1529,4 +1524,29 @@ for(const [cue,wait,result] of [['amber','gateState().label==="Opening"',0,'won'
   for(const line of lines)assert.doesNotMatch(line,spoiler,line);
 }
 
-console.log('Passed the opening, Workshop, Bakery, Mill, Sluice and Locks (feedback, failure and retry, payoffs, Continue), the chapter screen across reloads and replays, reduced-motion completions, all five puzzles, timed releases, legacy resume at Sluice and Locks, and the swipe demo.');
+// Saved progress outside 0..5 is brought into range instead of dropped; anything that is not a number counts as 0.
+for(const [value,board,count] of [['9','Locks',5],['5.8','Locks',5],['5','Locks',5],['-1','Workshop',0],['2.5','Mill',2],['abc','Workshop',0],['','Workshop',0],['Infinity','Workshop',0]]){
+  const {game,own}=gameAt(value);
+  assert.equal(game('cleared'),count,'cleared from '+JSON.stringify(value));
+  assert.equal(game('level.name'),board,'board from '+JSON.stringify(value));
+  assert.equal(own.elements.get('#result-title').textContent==='The village is whole again.',count===5,'chapter card from '+JSON.stringify(value));
+}
+// The restored Mill's scene audio (water and stones; the painted wheel stands still) starts once the mill is awake,
+// with or without reduced motion, and stops when the board restarts.
+for(const reduced of [false,true]){
+  const {game,until}=gameAt(2,reduced);
+  game('globalThis.heard=[];globalThis.Sfx={mill:v=>heard.push("mill "+v),reset:()=>heard.push("reset")}');
+  game('cut(0);cut(1);cut(3);cut(4);for(let i=0;i<360;i++)advance(1/60);cut(6);cut(7);cut(8);cut(9)');
+  until('outcome');
+  assert.equal(game('outcome'),'won');
+  if(!reduced){
+    assert.equal(game('heard.filter(h=>h.startsWith("mill")).length'),0,'no mill bed before the miller is in');
+    until('awake>=1',1200);
+  }
+  assert.equal(game('heard.filter(h=>h.startsWith("mill")).join()'),'mill 0.4',(reduced?'reduced motion':'motion')+': the mill bed starts once, when the mill is awake');
+  game('startLevel(2)');
+  assert.equal(game('heard.at(-1)'),'reset','restarting stops it');
+  game('delete globalThis.Sfx');
+}
+
+console.log('Passed the opening, Workshop, Bakery, Mill, Sluice and Locks (feedback, failure and retry, payoffs, Continue), the chapter screen across reloads and replays, reduced-motion completions, all five puzzles, timed releases, legacy resume at Sluice and Locks, out-of-range saves, the sound of the restored Mill, and the swipe demo.');

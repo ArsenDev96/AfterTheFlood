@@ -1,62 +1,97 @@
-# Rendering components (Workshop visual development is frozen)
+# Rendering
 
-The Workshop (`level.dusk`) is the visual benchmark. Its drawing code in `dist/game.js` is split into
-helpers that carry no Workshop-specific geometry, so another level can adopt them by supplying its own
-art and flag. All of them are rendering-only: they never write a raft's position, rotation, ropes or
-docking state, and puzzle calculations do not read their output.
+All drawing is Canvas 2D in `dist/game.js`, in board units: 480 x 600, with the backing store at the device pixel ratio capped
+at 2. Rendering is separate from the puzzle. No drawing helper writes a raft's position, rotation, ropes or docking state, and
+the simulation (`advance`, fixed 1/120 s steps) reads nothing that drawing produces. Reduced motion removes the motion in every
+helper and keeps the still shading. Restorations are then shown finished.
 
-| Helper | Purpose | Needs from a level |
+## Frame order
+
+`draw()` runs once per animation frame:
+
+1. `resetDrawingState()`. Every frame starts from the same canvas state (alpha, composite, filter, shadow, line caps and joins,
+   dash), so no board inherits what the board before it left.
+2. `drawWorld()`. The water (`drawWaterLayers`: the plate, the scroll, the shore shadow, the glints, the shore ripples and the
+   contact water), the banks, then both landings (`drawPier`, the right one mirrored). Painted boards then add depth and mist.
+3. `drawMoorings()` and `drawSluice()` (the gate leaves and mechanisms, on the Sluice and the Locks).
+4. Rafts (`drawRaft`), the bridge finish once docked (`drawBridgeFinish`), ropes (`drawRope`), then cut and dock effects (`drawTopEffects`).
+5. `drawPayoff()`. Each board's restoration draws only for its own `level.payoff` after a win. Then the walker: `drawParade` (Locks),
+   `drawCarpenter` (any walker sprite), or `drawVillager` (the drawn stand-in shown only until a walker sprite loads).
+6. Swipe particles and the swipe trail.
+
+## Boards and their art
+
+| Board | Flag | Art (`dist/art/…`) | Prepared layers |
+|---|---|---|---|
+| Opening | `tutorial` | `canal-water.png`, `canal-left-bank.png`, `canal-right-bank.png`, `wood-raft.webp` | none |
+| Workshop | `dusk` | `workshop/workshop-*.webp` (water, banks, raft, doorway, glints, bridge lanterns, carpenter) | `workshopReady()` → `workshopLayers` |
+| Bakery | `crafted` | `bakery/bakery-banks.webp`, `bakery/bakery-baker.webp` | `bakeryReady()` → `bakeryLayers` |
+| Mill | `crafted`, `set:'mill'` | `mill/mill-banks.webp`, `mill/mill-miller.webp` | `millReady()` → `millLayers` |
+| Sluice | `crafted`, `set:'sluice'` | `sluice/sluice-banks.webp`, `sluice/sluice-keeper.webp` | `sluiceReady()` → `sluiceLayers` |
+| Locks | `crafted`, `set:'locks'` | `locks/locks-banks.webp` (all four walkers' sheets) | `locksReady()` → `locksLayers` |
+
+`crafted()` is true for the Workshop and the four painted boards. `craftedReady()` and `craftedLayers()` pick the current board's layers.
+
+Layers are prepared once, the first time a board is drawn after its images load:
+- `duskGrade` cools and darkens the banks' shadows and mid-tones, with the highlights kept;
+- `waterlineShade` lays a soft shadow where the banks meet the water;
+- `measureShore` reads the banks' alpha for the shore ripples;
+- `buildIvy` adds the foliage that sways;
+- the glass, the shutter seams and the door details are read off the art.
+
+Until a board's layers are ready, it draws the canal art instead, or `twilight-river.webp` with simple drawn banks.
+
+The four painted boards draw their 1122 x 1402 plate whole at (0,0). The Workshop's older two-half art is placed by `workshopFit`.
+Every sprite cut from the raft art (rafts, landings, gate leaves, the Locks span) is graded with `sceneTint`, so the wood matches
+across boards.
+
+## Shared helpers
+
+| Helper | Purpose | Needs from a board |
 |---|---|---|
-| `raftSprite(span)` | Painted raft at 2x: dusk tint, wet rim, soft contact shadow, reflection layer | raft art + crop rectangle |
-| `raftSway(raft,index)` | Buoyancy, drift roll, damped wobble after a rope is cut, near-still when docked (offset only) | `raft.vx/vy`, rope `cutAt` |
-| `drawRaftWater()` | Bow swell, flank ripples, wake from actual velocity; draw under the banks so the shore masks it | raft velocity |
+| `raftSprite(span)` | Painted raft at 2x: dusk tint, wet rim, soft contact shadow, reflection layer | raft art |
+| `raftSway(raft,index)` | Buoyancy, drift roll, damped wobble after a cut, near-still when docked (an offset only) | `raft.vx/vy`, rope `cutAt` |
+| `drawRaftWater()` | Bow swell, flank ripples, wake from the actual velocity; drawn under the banks so the shore masks it | raft velocity |
 | `drawBridgeWater()` | Lap along the upstream edge and downstream streaks for docked rafts | `bridgeY`, `flowSpeed()` |
-| `ropeStrand(sample,length,taut,alpha)` + `lineSample` / `curveSample` | Twisted-fibre rope on any path; taut = slim and light, slack = thick, dark, shadowed | a path sampler |
+| `ropeStrand` + `lineSample` / `curveSample` | Twisted-fibre rope on any path: taut is slim and light, slack is thick, dark and shadowed | a path sampler |
 | `drawPost`, `drawEye`, `ropeEnd` | Iron-and-brass rope post and raft ring | positions |
-| `brassMarker`, `gapOutline`, `drawWaitTag`, `markerTone` | Antique-brass number marker, bracketed docking outline, dependency pill | `level.markers` |
-| `drawPierDusk`, `drawBridgeFinish` | Plank/iron platforms; joint plates and shadows once all rafts dock | `pierEdge()`, `bridgeY` |
-| `blob()`, `blobAt()` | One soft pale sprite behind every ripple, lap and splash (no hard outlines) | - |
-| `measureShore`, `drawShoreWater`, `buildIvy`, `drawIvy`, `drawMist`, `drawDepth`, `drawChimneySmoke` | V1 environment (shore ripples, foliage sway, mist, depth, smoke) | bank art |
+| `brassMarker`, `gapOutline`, `drawWaitTag`, `markerTone` | Brass number or letter marker, bracketed docking outline, the "after 1" tag | `level.markers` |
+| `drawPierDusk`, `drawBridgeFinish`, `bridgeJoint` | Plank landings cut from the raft art; joint plates and shadows once all rafts dock | `pier`, `pierRight`, `pierStart` |
+| `blob()`, `blobAt()` | One soft pale sprite behind every ripple, lap and splash (no hard outlines) | none |
+| `measureShore`, `drawShoreWater`, `buildIvy`, `drawIvy`, `drawMist`, `drawDepth`, `drawChimneySmoke` | Shore ripples, foliage sway, mist, depth, smoke | the bank art and the board's areas (`*IvyAreas`) |
+| `drawGlintSprite`, `drawBankLanternGlow`, `lightOnBanks`, `drawBridgeLanterns` | Lamp reflections from the Workshop's glint sprites; lantern light on the banks; bridge lanterns that light as the walker passes | `bankLamp`, `lanterns` |
+| `drawMillDoor`, `drawBakeryDoorSpill`, `drawBakeryWindow`, `bakeryGlass` | A painted door folding open on its hinge, the light spilling from it, and windows warming. Named after their first board, they take the door, glass and threshold as arguments and also serve the Mill, the Sluice and the Locks | `*DoorSpec`, `*Windows`, `*Threshold` |
+| `drawCarpenter`, `carpenterLight`, `carpenterSteps` | A walker sprite on its route, with foot-planted frames, a leaning shadow, warm light and footsteps | `walker`, `walkerScale`, `route` |
 
-Adopting a level: set a flag like `dusk`, give it a raft sprite crop, and branch to the helpers where the
-Workshop does (`drawRaft`, `drawRope`, `badge`, `drawGapMarkers`, `drawPier`). Reduced motion removes
-motion in every helper and keeps the still shading.
+## Gates (Sluice and Locks)
 
-## Mill (V4.2) - the Bakery's pipeline on its own banks
-`level.set:'mill'` selects `art/mill/mill-banks-v2.png` (source, kept) as `dist/art/mill/mill-banks.webp` (lossless, same size). `craftedReady()`/`craftedLayers()` pick the Bakery's or the Mill's prepared layers (`millReady()`: dusk grade, `waterlineShade`, `measureShore`, `buildIvy` over `millIvyAreas`); `drawBakeryBanks`, `drawDepth` and the lamp take the board's `bankLamp`. `pierEdge(flip)` lets the right landing reach differently (`pierRight`), `level.pierShore` places the pier contact water, `level.lanterns` the bridge lanterns, `current.center` the current's middle. The glints are the Workshop's street-lamp sprites. No waterwheel is drawn (`wheelPlan` reserves its space).
+`leafGate()` is true on both boards.
+- **Leaves.** `drawSluiceGate` draws the two timber leaves (`sluiceLeafSprite` and `drawSluiceLeaf`, cut from the raft art) at the
+  collision width `gateArmHalfWidth(sluiceOpening())`.
+- **Mechanisms.** These are the Sluice's `drawSluiceHead` and the Locks' `drawLocksHead`. Each carries a hand-wheel (`drawSluiceWheel`) and a
+  signal lantern (`drawSluiceLantern`, coloured by `sluiceSignal`).
+- **Gate water.** `gateContactState` follows the leaves as drawn and fades as they withdraw, so none is left once the gate is open or won.
+- **Status.** Beside the progress, the words and a lamp dot (`.status-row.lamps`) give the gate's state. There is no timing graph.
 
-## Bakery (V3.5) - painted banks on the Workshop's components
-The Bakery opts in with `level.crafted` (`crafted()` is true for the Workshop's `dusk` too) and now draws its own painted
-banks, `art/bakery/bakery-banks.webp` (1122x1402, near-lossless WebP of `art/bakery/bakery-banks-v3.png`; earlier versions are kept locally, not versioned), placed whole at
-(0,0) with no fit or stretch. It reuses the Workshop's water plate and scroll, `waterlineShade`, `measureShore`/`drawShoreWater`,
-the glint sprites (street lamp and bridge lamps), `drawBridgeWater`, `drawRaftWater`, `buildIvy`/`drawIvy` (`bakeryIvyAreas`),
-`drawBankLanternGlow`, `drawDepth`, `drawMist`, `drawChimneySmoke`, `lightOnBanks`, the bridge lanterns, raft sprite, piers,
-ropes, posts, markers, bridge finish, the walker and the audio events. The last four helpers now take the lamp, smoke mouth
-or board as an argument; their defaults are the Workshop's, so its drawing is unchanged (pixel-identical in a
-reduced-motion comparison).
-- Order: the Workshop's. Water, shore shadow, glints, ripples, `drawBakeryBanks` (banks, ivy, street lamp), piers, depth,
-  mist, then rafts and ropes, so both rafts and both bridge landings are always fully visible. V3.7 fitted the puzzle
-  to the painted river instead of the other way round: rafts of half-width 63, landings to x 114 and from x 366
-  (`pier:114`, so the right landing reaches about 6-15 px past the right quay into the water), every rope post on the
-  quay coping, and `channel:[74,364]` as the quay walls a swinging raft stops against. The intended solution keeps
-  both rafts fully on the water (checked against the art's alpha in a scratch simulation).
-- `duskGrade` cools and darkens the banks' shadows and mid-tones once at load (highlights kept) to match the Workshop's dusk.
-- `overhang` bridges the measured shore under the hanging sign so ripples follow the wall, not the sign.
-- Restoration (`drawBakeryCrafted`): bridge lanterns as the baker passes; the painted door leaf folds toward its right hinge
-  (`bakeryHinge`) over his last steps (`bakeryDoorOpen`) and stops ajar on warm light; `drawBakeryDoorSpill` lights the step
-  and cobbles; the wall lantern and the window (`bakeryGlass`: the painted glass isolated by colour, so the mullions stay in
-  front) light with `awake`; smoke from `bakerySmoke`. `drawBakeryFront` redraws the sack, barrel and table (`bakeryFront`) over
-  the opening door, and over the baker while his feet are behind one of them (`drawBakerBehindProps`). Nothing is drawn until the win: the door, window, wall lantern and chimney are dark as painted.
-- Baker: `level.walker='baker'`, `walkerScale` .92 (about 79% of the doorway's height at the threshold), route off the right pier and up the lane
-  between the quay's coping stones and the table (`level.route`). No rope post stands in the lane: the right guide and
-  bottom ropes are tied on the coping at (384,368) and (390,425).
-V3.1: `VARIANT=baker python scripts/make-carpenter-sprites.py out.webp preview.png` builds the baker's sheet (same
-architecture, own palette, no hammer, soft white cap). A level picks its walker with `level.walker`/`level.walkerScale`
-(stride follows the scale). `buildIvy(banks,areas)` takes the level's own foliage areas (`bakeryIvyAreas`).
+## Restorations
 
+`drawPayoff()` calls every board's drawer. Each returns at once unless the board was just won:
+- `drawWorkshopPayoff`;
+- `drawBakeryPayoff` (`drawBakeryCrafted`: door, front props, wall lantern, window, smoke);
+- `drawMillPayoff`;
+- `drawGatePayoff` (the Locks span and the bridge lanterns);
+- `drawSluiceHouse`;
+- `drawLocksHouse` (door, and the light through the shutter seams).
 
-## Mill wheel (V4.3)
-`drawMillWheel` is called from `drawWorld` before depth and mist. It renders into small scratch canvases (3 px per board unit)
-masked by `buildMillPit` polygons, so nothing is drawn outside the arch. Order: wall shadow, bearing, axle, wheel (rotation applied
-in circle space, then the ellipse), ambient shade, mask; then the race and the drops with their own masks. `drawBakeryWindow`,
-`drawBakeryDoorSpill` and `bakeryGlass` take optional glass/quad/spot arguments (defaults are the Bakery's), reused for the Mill.
+The Locks finale (`level.parade`, `advanceParade`, `drawParade`) walks four sprites along one route and sets the order of events:
+lanterns, door, windows, then the card.
+
+## Adding a board
+
+1. Put the approved plate in `art/<board>/`, and a lossless WebP of the same size in `dist/art/<board>/`.
+2. Give the level `crafted:true` and its own `set`.
+3. Load the image beside `locksArt`, and add a `*Ready()` / `*Layers` pair modelled on `locksReady`. Then add the pair to
+   `craftedReady` and `craftedLayers`.
+4. Measure a `quay` profile from the art's alpha, so rafts stop at the painted walls.
+5. Set the board's `pier`, `pierRight`, `pierStart`, `lanterns`, `bankLamp`, `channel` and its walker.
+6. Keep the puzzle's numbers in the level data, so `check-puzzles.cjs` can pin them.

@@ -57,8 +57,6 @@ const hold=(name,x,y,offset)=>({name,x,y,offset});
 const guide=(name,x,y,more)=>({name,x,y,guide:true,...more});
 // How the status line refers to a rope when it is the only one left on its raft.
 const say=(line,words,group)=>({...line,say:words,group});
-// The mill wheel, shared by the landmark drawing and its contact water so both use
-// the same circle: it sits on the right bank with roughly half its rim in the channel.
 // The waterwheel is painted into the banks (mill-banks.webp); this is only the space it occupies, kept so ropes, rafts and the walk stay clear of it.
 const millWheelPlan={x:398,y:218,rx:31,ry:50,axle:{x:428,y:222},reserve:[366,164,432,270]};
 // The water's edge of mill-banks.webp every 10 rows down to the bridge (from the art's alpha, as
@@ -217,13 +215,12 @@ const levels=[
     intro:'The gate opens and closes on a cycle. The raft has to reach it while the way is open.',
     hint:'Watch the gate and the lanterns on its posts: red when it is shut, amber while it opens, green when it is open, flashing orange while it closes. A loose raft takes about a second to reach the gate, so let it go once the lanterns turn amber, or early in the green. Late in the green it meets the closing gate.',
     water:['#18364a','#337b7b','#1d4d56'],lamp:'#ffe19c',
-    gate:{x:203,y:305,reach:140,shore:[70,339],strip:{x:100,y:24,w:232,h:22},period:7.2,opens:1.1,openAt:1.8,closes:4.05,closedAt:4.75},
+    gate:{x:203,y:305,reach:140,shore:[70,339],period:7.2,opens:1.1,openAt:1.8,closes:4.05,closedAt:4.75},
     feedback:{rafts:['raft'],gaps:['the dock']},
     payoff:'sluice', walkTo:420,
     crafted:true, set:'sluice', polished:true, entrance:true, payoffHold:3.4, walker:'keeper',
     // The way in: along the deck, up the cobbles beside the coping, to the control house door.
     route:[[34,484],[372,484],[376,452],[386,418],[408,386],[432,356],[444,342],[452,334]], quayPace:70, doorSpot:[452,334], walkerScale:.92,
-    lanes:[173,203,233],
     pier:153, pierRight:227, pierStart:58, pierShore:[60,141], lanterns:[96,141,265,310],
     channel:[56,350], bankLamp:{x:47,y:392},
     quay:sluiceQuay,
@@ -299,7 +296,7 @@ const tutorialLevel={
 let stage=0, level, rafts, ropes, buttons, particles, pointer, lastPoint, trail, elapsed, outcome, crossed, entered=0, awake=0, parade=0, paradeSeen=[], paradeDone=false, smokeStart=null, soundOn=false;
 let cleared=0, accumulator=0, wake=[], foam=[], gateTime=0;
 let firstCutMade=false, tutorialDone=false, returning=false, restored=0, keyboardCut=false;
-let freshBoard=-1, lastLoss=null, wheelTurn=0, wheelSpeed=0, wheelRun=0, wheelTick=0, millDrops=[], millRipples=[];
+let freshBoard=-1, lastLoss=null;
 // Workshop polish: short-lived marks (cut flashes, dock ripples and seams), when each
 // bridge lantern lit, and the pause between the finished payoff and the result panel.
 let effects=[], lanternLitAt=[], payoffWait=0, stepSeen=-2, doorHeard=false, reopened=false, cueHeard=false, workshopHeard=false;
@@ -315,8 +312,10 @@ try{
   tutorialDone=['1','skipped'].includes(localStorage.getItem('after-the-flood-tutorial'));
   // Saves from before the opening existed resume their board instead of replaying it.
   returning=localStorage.getItem('after-the-flood-cleared')!=null||firstCutMade;
+  // A count outside 0..5 (an edited save, or one from a longer board list) is brought into range, not
+  // dropped: 9 is the finished chapter, -1 the start. Anything that is not a number counts as 0.
   const value=Number(localStorage.getItem('after-the-flood-cleared'));
-  if(Number.isInteger(value)&&value>=0&&value<=levels.length)cleared=value;
+  if(Number.isFinite(value))cleared=Math.max(0,Math.min(levels.length,Math.floor(value)));
 }catch{}
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const levelButtons=levels.map(({name},i)=>{
@@ -403,7 +402,7 @@ function startLevel(i){
   });
   groupCut=buildGroupCut();
   controls.replaceChildren(...buttons,...(groupCut?[groupCut.box]:[]));
-  pointer=null;keyboardCut=false;trail=[];particles=[];outcome='';crossed=0;entered=0;awake=0;parade=0;paradeSeen=[];paradeDone=false;smokeStart=null;restored=0;wheelTurn=0;wheelSpeed=wheelRun=wheelTick=0;millDrops=[];millRipples=[];elapsed=0;accumulator=0;wake=[];foam=[];
+  pointer=null;keyboardCut=false;trail=[];particles=[];outcome='';crossed=0;entered=0;awake=0;parade=0;paradeSeen=[];paradeDone=false;smokeStart=null;restored=0;elapsed=0;accumulator=0;wake=[];foam=[];
   effects=[];lanternLitAt=[];payoffWait=0;
   stepSeen=-2;doorHeard=reopened=cueHeard=workshopHeard=false;fx('reset');
   delete board.dataset.result;
@@ -445,18 +444,19 @@ function endpoint(rope){
   const [x,y]=rope.offset, cosine=Math.cos(raft.rotation), sine=Math.sin(raft.rotation);
   return {x:raft.x+x*cosine-y*sine,y:raft.y+x*sine+y*cosine};
 }
-// All sound lives in audio.js (window.Sfx). playTone/playNoise are the older single sounds the
+// All sound lives in audio.js (window.Sfx). playTone is the older single sound the
 // other boards still use; the Workshop's own sounds are the named events below. Without
 // Sfx (tests, no audio support) every call is a no-op.
 const fx=(name,...args)=>globalThis.Sfx?.[name]?.(...args);
 const playTone=(frequency,duration,kind,gain,delay)=>fx('tone',frequency,duration,kind,gain,delay);
-const playNoise=(duration,frequency,gain,delay,type)=>fx('noise',duration,frequency,gain,delay,type);
 // Stereo position from a board x: the bridge is wide, so keep it gentle.
 const panOf=x=>Math.max(-.7,Math.min(.7,(x/width*2-1)*.6));
-// The board's scene audio (restored workshop activity) follows what is on screen.
+// The board's scene audio follows what is on screen: once the house is fully awake, the restored
+// workshop's distant woodwork, or the restored mill's water and stones (the painted wheel stands still,
+// so no paddles). The same with or without reduced motion.
 function syncSceneAudio(){
   fx('workshop',Boolean(level?.payoff==='workshop'&&awake>=1));
-  if(level?.payoff==='mill'&&reducedMotion)fx('mill',awake>=1?.4:0);      // water only: the wheel stands still
+  if(level?.payoff==='mill')fx('mill',awake>=1?.4:0);
 }
 sound.addEventListener('click',async()=>{
   const engine=globalThis.Sfx;
@@ -994,7 +994,7 @@ function advanceCurrent(dt){
 }
 // --- Gate boards: arrival timing and named causes ------------------------------
 // A loose raft "reaches the gate" when its bow meets the gate line or it first touches
-// an arm. The moment goes on the gate strip; the first contact's gate state is kept so
+// an arm. The moment is kept, with the first contact's gate state, so
 // a miss or a loss can say what actually happened.
 function noteGateArrival(raft,index,touched){
   const gate=level.gate;
@@ -1327,27 +1327,6 @@ function rockContact(rock,key){
     ribbon(pts,1.2,contactTeal,.4*fade);
   }
 }
-// The mill wheel stands on the right bank with its channel-facing rim in the water.
-// The flow piles against that upstream rim, breaks at the shoulder, and curls away
-// below it. Angles are canvas angles, so -y (upstream) is 1.5*PI and -x (channel) is PI.
-function wheelContact(wheel){
-  const {x,y,r}=wheel,breath=.78+.22*Math.sin(elapsed*1.5);
-  const at=(a,off)=>[x+(r+off)*Math.cos(a),y+(r+off)*Math.sin(a)];
-  const a0=Math.PI*.9,a1=Math.PI*1.52,wrap=[];      // wetted rim: channel side up to the top
-  for(let i=0;i<=8;i++){
-    const u=i/8,a=a0+(a1-a0)*u;
-    wrap.push(at(a,1.6+1.5*Math.sin(Math.PI*u)+.4*Math.sin(elapsed*1.8+i)));
-  }
-  ribbon(wrap,2,contactTeal,.52*breath);
-  ribbon([at(Math.PI*1.16,2.6),at(Math.PI*1.3,3.1),at(Math.PI*1.42,2.7)],1.9,contactFoam,.6*breath);
-  for(let k=0;k<2;k++){                             // curls shed from the rim, carried downstream
-    const ph=(elapsed*(.55+.12*k)+k*.5+hash(k+41)*.3)%1,fade=Math.sin(Math.PI*ph);
-    if(fade<.04)continue;
-    const cx=x-r-2-ph*4,cy=y+r*.45+ph*18,rad=2.5+ph*2.5,pts=[];
-    for(let i=0;i<=4;i++){const a=-1+i/4*2;pts.push([cx-rad*Math.cos(a)+rad,cy+rad*Math.sin(a)]);}
-    ribbon(pts,1.3,contactTeal,.42*fade);
-  }
-}
 function drawContactBubbles(){
   for(const b of foam){
     const t=b.life/b.max,a=b.a*(t<.2?t/.2:1-(t-.2)/.8);
@@ -1369,7 +1348,6 @@ function drawContactWater(){
     ctx.restore();
   }
   canalRocksOf().forEach((rock,i)=>rockContact(rock,i*13+5));
-  if(level.wheel)wheelContact(level.wheel);
   if(level.gate)gateContact();
   rafts.forEach(raftContact);
   drawContactBubbles();
@@ -1394,8 +1372,6 @@ function advance(dt){
     // The Workshop carpenter walks at a steady pace (see "Workshop carpenter"); the other
     // boards keep their eased crossing.
     crossed=level.entrance?walkCarpenterBridge(dt):Math.min(1,crossed+dt*.62);
-    if(level.wheel&&!reducedMotion)wheelTurn+=dt*(.6+3.4*crossed);   // the wheel spins up
-    if(level.payoff==='mill')spinMillWheel(dt);
     // The Locks' finale has four walkers and its own order of events (advanceParade).
     if(level.parade)advanceParade(dt);
     else if(level.payoff&&crossed===1&&(restored<1||entered<1)){
@@ -1805,10 +1781,10 @@ function awakenWorkshop(dt){
   if(entered>=.8)awake=Math.min(1,awake+dt/1.1);
   if(awake>=.35&&smokeStart==null)smokeStart=elapsed;
   // Sound for the same moments: the shutters, then the warm resolution as the window lights,
-  // then (once it is fully lit) the far-off woodwork, which carries on under the panel.
+  // then (once it is fully lit) the board's scene audio, which carries on under the panel.
   if(entered>=.8&&!reopened){reopened=true;fx('reopen');}
   if(awake>=.35&&!cueHeard){cueHeard=true;fx('restored');}
-  if(awake>=1&&!workshopHeard){workshopHeard=true;if(level.payoff==='workshop')fx('workshop',true);}
+  if(awake>=1&&!workshopHeard){workshopHeard=true;syncSceneAudio();}
 }
 // A slow, uneven flicker in -1..1 from three unrelated rates, so it never reads as a pulse.
 const flicker=(seed,rate=1)=>reducedMotion?0:
@@ -2293,7 +2269,7 @@ function drawWorld(){
   drawWaterLayers();
   for(const flip of [false,true]){
     ctx.save();if(flip){ctx.translate(width,0);ctx.scale(-1,1);}
-    pierFlipped=flip;drawPier(pierEdge(flip));
+    drawPier(pierEdge(flip));
     ctx.restore();
   }
   if(level.dusk){
@@ -2324,7 +2300,7 @@ function drawWorld(){
 // and warm up once the carpenter reaches the door. Only drawn over the real bank art.
 const workshopGlass=[[412,376,22,36,4],[452,372,22,22,7],[472,374,8,28,3]];
 function drawWorkshopLight(){
-  if(!(level.tutorial||level.darkHouse)||!imageReady(canalRightArt))return;
+  if(!level.tutorial||!imageReady(canalRightArt))return;
   const lit=outcome==='won'?restored:0;
   if(lit<1){
     for(const [x,y,w,h,r] of workshopGlass){
@@ -2361,9 +2337,9 @@ const ivory='#efe3c6';
 const serifFont='"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif';
 const markerTone=color=>crafted()?({'#ffd27f':'#d9b76f','#9fe6d6':'#86c3b8'}[color]??color):color;
 const raftSprites={};
-const toneTint={dusk:'rgba(34,60,76,.17)',dawn:'rgba(120,78,58,.1)'};
+const sceneTint='rgba(34,60,76,.17)';                // the dusk light every painted sprite is graded to
 function raftSprite(span){
-  const tone=level.tone||'dusk',key=span+'|'+tone;
+  const key=span;
   if(raftSprites[key])return raftSprites[key];
   const art=workshopArt.raft,S=2,w=(span+1)*2,h=56,pad=14;
   const canvasOf=(cw,ch)=>{const c=document.createElement('canvas');c.width=Math.ceil(cw*S);c.height=Math.ceil(ch*S);return c;};
@@ -2378,7 +2354,7 @@ function raftSprite(span){
   g.imageSmoothingQuality='high';
   g.drawImage(art,55,133,2063,462,0,0,w*S,h*S);
   g.globalCompositeOperation='source-atop';
-  g.fillStyle=toneTint[tone];g.fillRect(0,0,body.width,body.height);          // the scene's light
+  g.fillStyle=sceneTint;g.fillRect(0,0,body.width,body.height);          // the scene's light
   const rim=canvasOf(w,h),r=rim.getContext('2d');                                   // wet, dark edge
   r.fillStyle='rgb(5,38,46)';r.fillRect(0,0,rim.width,rim.height);
   r.globalCompositeOperation='destination-out';r.drawImage(silhouette(5),-pad*S,-pad*S);
@@ -2567,14 +2543,14 @@ const pierStart=30,pierSprites={};
 // The deck's outer end: x 30 unless a board sets level.pierStart (the art holds a deck of at most about 171 units).
 const pierStartOf=()=>level?.pierStart??pierStart;
 function pierSprite(edge){
-  const tone=level.tone||'dusk',start=pierStartOf(),key=edge+'|'+tone+'|'+start;
+  const start=pierStartOf(),key=edge+'|'+start;
   if(pierSprites[key])return pierSprites[key];
   const art=workshopArt.raft,S=2,w=edge-start,h=56,perUnit=2063/176;
   const body=document.createElement('canvas');body.width=Math.ceil(w*S);body.height=h*S;
   const g=body.getContext('2d');g.imageSmoothingQuality='high';
   g.drawImage(art,55,133,w*perUnit,462,0,0,w*S,h*S);           // the raft's own left end, planks and batten
   g.globalCompositeOperation='source-atop';
-  g.fillStyle=toneTint[tone];g.fillRect(0,0,body.width,body.height);            // the same light as the rafts
+  g.fillStyle=sceneTint;g.fillRect(0,0,body.width,body.height);            // the same light as the rafts
   // Dry edges and the sawn inner end (under the raft once it docks).
   const top=g.createLinearGradient(0,0,0,3.5*S);top.addColorStop(0,'rgba(8,16,18,.42)');top.addColorStop(1,'rgba(8,16,18,0)');
   g.fillStyle=top;g.fillRect(0,0,body.width,3.5*S);
@@ -2584,7 +2560,6 @@ function pierSprite(edge){
   g.fillStyle=inner;g.fillRect((w-2.5)*S,0,2.5*S,body.height);
   return pierSprites[key]={body,w,h};
 }
-let pierFlipped=false;
 function drawPierDusk(edge){
   if(!imageReady(workshopArt.raft))return drawPierDeckPlain(edge);
   drawPierBody(edge);
@@ -2632,14 +2607,14 @@ function bridgeJoint(jx,outer,y0=bridgeY){
 // their ends (it slides in from just upstream as it fades up), and its two seams get the bridge's iron lashing plates.
 const spanSprites={};
 function locksSpanSprite(w){
-  const tone=level.tone||'dusk',key=w+'|'+tone;
+  const key=w;
   if(spanSprites[key])return spanSprites[key];
   const art=workshopArt.raft,S=2,h=56,perUnit=2063/176;
   const body=document.createElement('canvas');body.width=Math.ceil(w*S);body.height=h*S;
   const g=body.getContext('2d');g.imageSmoothingQuality='high';
   g.drawImage(art,55+(88-w/2)*perUnit,133,w*perUnit,462,0,0,w*S,h*S);        // the middle of a raft: planks only
   g.globalCompositeOperation='source-atop';
-  g.fillStyle=toneTint[tone];g.fillRect(0,0,body.width,body.height);
+  g.fillStyle=sceneTint;g.fillRect(0,0,body.width,body.height);
   const top=g.createLinearGradient(0,0,0,3.5*S);top.addColorStop(0,'rgba(8,16,18,.42)');top.addColorStop(1,'rgba(8,16,18,0)');
   g.fillStyle=top;g.fillRect(0,0,body.width,3.5*S);
   const bottom=g.createLinearGradient(0,(h-4)*S,0,h*S);bottom.addColorStop(0,'rgba(8,16,18,0)');bottom.addColorStop(1,'rgba(8,16,18,.5)');
@@ -2941,7 +2916,6 @@ const millWindows=[[[469,165],[480,166.5],[480,198.5],[469,197]]];
 const millDoorSpec={door:millDoor,hinge:millHinge,box:[444,262,32,112],room:[461,336,48],floor:[336,376],arch:[274,312],archH:52,reveal:[446,458]};
 // The waterwheel, its axle and the chamber's water are painted into mill-banks.webp (art/mill/mill-banks-final.png) and are static on
 // purpose: nothing separate is drawn, turned, shadowed or sounded for them.
-const millWheelTop=.95,millWheelSpins=false;
 // --- Sluice (level.crafted, level.set 'sluice') ----------------------------------------------------
 // The control house is on the right bank of sluice-banks.webp (from art/sluice/sluice-banks-v1.png, placed whole at (0,0), never
 // stretched). The same components again: the Workshop's water, shore shadow and glints, the banks, piers, depth, mist, rafts and
@@ -3332,8 +3306,7 @@ function drawBakeryPayoff(){
   if(level.crafted)return drawBakeryCrafted();
   drawOpenDoor(restored);
 }
-// The wheel is part of the painted banks and does not move; nothing calls Sfx.mill or Sfx.paddle.
-function spinMillWheel(dt){}
+// The wheel is part of the painted banks and does not move.
 // --- Mill: the door ---------------------------------------------------------------------------------
 // As the Bakery's: the leaf swings in on its right hinge as the miller reaches it, stops ajar, and behind it is
 // only the light of a room (warm and low from deep inside, the reveal and the lintel in shade).
@@ -3719,7 +3692,7 @@ function sluiceLeafSprite(){
   g.drawImage(art,420,270,1330,88,0,1,L,top-1);          // one plank seen from above
   g.drawImage(art,420,168,1330,192,0,top,L,17-top);      // two planks and their seam, facing downstream
   g.globalCompositeOperation='source-atop';
-  g.fillStyle=toneTint[level.tone||'dusk'];g.fillRect(0,0,L,H);
+  g.fillStyle=sceneTint;g.fillRect(0,0,L,H);
   g.fillStyle='rgba(255,224,176,.1)';g.fillRect(0,1,L,top-1);
   const face=g.createLinearGradient(0,top,0,17);
   face.addColorStop(0,'rgba(18,11,8,.5)');face.addColorStop(.6,'rgba(10,12,14,.6)');face.addColorStop(1,'rgba(4,18,22,.78)');
@@ -3772,7 +3745,7 @@ function sluiceHeadSprite({w,depth,face}=sluiceHead){
   g.restore();
   g.drawImage(art,1000,372,330,92,0,depth,w,face);     // the sills' ends, facing downstream
   g.globalCompositeOperation='source-atop';
-  g.fillStyle=toneTint[level.tone||'dusk'];g.fillRect(0,0,w,H);
+  g.fillStyle=sceneTint;g.fillRect(0,0,w,H);
   const shade=g.createLinearGradient(0,depth,0,H);shade.addColorStop(0,'rgba(14,9,7,.5)');shade.addColorStop(1,'rgba(6,12,14,.66)');
   g.fillStyle=shade;g.fillRect(0,depth,w,face);
   g.globalCompositeOperation='source-over';
@@ -3927,17 +3900,6 @@ function drawSluiceGate(){
 }
 function drawSluice(){
   if(leafGate())drawSluiceGate();
-}
-function drawLandmark(){
-  if(level.wheel){
-    ctx.save();ctx.translate(level.wheel.x,level.wheel.y);
-    if(outcome==='won'&&!reducedMotion)ctx.rotate(wheelTurn);
-    circle(0,0,level.wheel.r,'#523e3a');circle(0,0,14,'#63949a');
-    for(let i=0;i<8;i++){
-      ctx.rotate(Math.PI/4);line(0,0,16,0,'#ba8a61',3);
-    }
-    circle(0,0,5,'#ebc38c');ctx.restore();
-  }
 }
 function drawRope(rope){
   const end=endpoint(rope);
@@ -4278,7 +4240,7 @@ function draw(){
   ctx.setTransform(canvas.width/width,0,0,canvas.height/height,0,0);
   resetDrawingState();
   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-  drawWorld();drawMoorings();drawLandmark();drawSluice();
+  drawWorld();drawMoorings();drawSluice();
   rafts.forEach(drawRaft);
   if(crafted())drawBridgeFinish();
   ropes.forEach(drawRope);

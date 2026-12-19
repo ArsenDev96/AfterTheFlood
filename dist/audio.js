@@ -238,11 +238,10 @@ function stopCue(){
 
 
 // --- The restored mill ---------------------------------------------------------------
-// Two quiet beds that follow the wheel (millBed, level 0..1): water falling off the paddles
+// Two quiet beds for the restored mill (millBed, level 0..1): water running off the still wheel
 // into the pit (band-passed noise, right of centre) and the far-off grinding of the stones
 // inside (a low rumble that sits under the river). On top of them, at long intervals, the
-// hopper knocks and a beam shifts; the game itself adds a paddle's splash for each paddle
-// that enters the water and an occasional creak of the axle (Sfx.paddle).
+// hopper knocks and a beam shifts.
 function millBedInit(){
   if(millBed||!ctx)return;
   const loop=(buffer,build)=>{const source=ctx.createBufferSource();source.buffer=buffer;source.loop=true;source.start(0,Math.random()*buffer.duration);build(source);};
@@ -337,12 +336,9 @@ const Sfx={
     stopCue();
     if(wash)wash.level.gain.setTargetAtTime(0,ctx.currentTime,.05);
   },
-  // Older single sounds kept by the other boards (same names as before).
+  // The older single sound kept by the other boards (same name as before).
   tone(f,dur,type='sine',peak=.08,delay=0){
     if(running())tn(ctx.currentTime+delay,{f,f2:f*.52,dur,type,gain:peak*.7});
-  },
-  noise(dur,f,peak=.06,delay=0,type='bandpass'){
-    if(running())nz(ctx.currentTime+delay,{dur,f,type,q:type==='bandpass'?1.3:.7,gain:peak*.8});
   },
 
   // --- Ropes ---
@@ -499,8 +495,8 @@ const Sfx={
     note(t+3.0,293.66,.02,4.2,0);      // D4 beneath it
     duck(.7,3.5);
   },
-  // The restored mill's beds, called every frame with the wheel's speed (0..1): the water
-  // falling off the paddles and the stones grinding far inside rise and fall with it.
+  // The restored mill's beds at a level 0..1 (the game sets .4 once the mill is awake, 0 otherwise):
+  // the water running off the wheel and the stones grinding far inside.
   mill(level=0){
     millLevel=Math.max(0,Math.min(1,level));
     if(!ctx||!on)return;
@@ -511,16 +507,6 @@ const Sfx={
     millBed.rumble.gain.setTargetAtTime(.5*millLevel,t,.6);
     if(millLevel>.3&&!millTimer&&running())millTimer=setTimeout(millActivity,3000);
     if(millLevel<=.3&&millTimer){clearTimeout(millTimer);millTimer=0;}
-  },
-  // A paddle enters the water in the pit: a small slap and a few drops; now and then
-  // the axle complains. `speed` 0..1, `creakNow` once a quarter turn.
-  paddle(speed=.5,pan=.45,creakNow=false){
-    if(!running())return;
-    const t=ctx.currentTime+.005,s=.4+.6*Math.max(0,Math.min(1,speed));
-    nz(t,{type:'lowpass',f:jit(900,.15),f2:420,dur:.16,attack:.02,gain:.03*s,pan,send:.2});
-    nz(t+.02,{f:jit(1700,.15),q:1,dur:.05,gain:.012*s,pan});
-    bubbles(t+.05,2,{gain:.008*s,pan,spread:.2});
-    if(creakNow)creak(t+.01,{f:jit(88,.12),dur:rnd(.45,.7),gain:.014*s,band:jit(430,.1),rise:1.25,pan,send:.3});
   },
   // Whether the restored workshop's distant woodworking should be running.
   workshop(active){

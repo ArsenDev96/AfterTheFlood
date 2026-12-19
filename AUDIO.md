@@ -15,14 +15,18 @@ Web Audio API. There are no audio files, samples, fonts of sound or third-party 
   The river is one set of looping sources that is never re-created, and one-shot sounds disconnect
   themselves when they end, so nothing accumulates.
 
-## Events (Workshop)
+## Events
 river ambience · rope load/strain · rope cut · rope release · raft motion (water wash, creaks, sloshes) ·
 contact splash · dock (and a deeper final dock) · footsteps (wood on the bridge, stone on the quay, one per
 foot plant of the walk cycle: frames 3 and 9 of 12) · door · lantern ignition · workshop reopening ·
 warm restoration cue · distant hammering/sawing/planing that continues under the completion card.
-The other boards keep their earlier tones (`Sfx.tone` / `Sfx.noise`) routed through the same master chain.
+The painted boards (Bakery, Mill, Sluice, Locks) reuse the same events for their ropes, rafts, docks, footsteps, doors,
+lanterns and restoration cue; the Locks finale plays a footstep for each of its four walkers (followers quieter) and one door,
+shutter and cue. Once the restored Mill is awake it adds its water and stone beds (`Sfx.mill`). The older single tone
+(`Sfx.tone`, through the same master chain) still plays the three-note chime as any result card appears, and the cut,
+win and dock tones of the opening, which has no polished feedback.
 
 ## Capturing a review video with audio
-`node scripts/serve.cjs --port 8099`, then
+`node scripts/serve.cjs --port 8099`, then one of the recorders in `scripts/` (Workshop, Bakery, Sluice, Locks; see README.md), e.g.
 `CHROME=<chrome-headless-shell> node scripts/capture-workshop-sound.cjs <playwright-dir> <ffmpeg-with-x264+aac> <out.mp4>`.
 The capture ffmpeg is a development tool only (not part of the project, not shipped).
