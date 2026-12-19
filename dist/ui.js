@@ -1,6 +1,6 @@
 'use strict';
-// Overlays for the location list, help and the iPhone install steps. They only show and hide panels;
-// the game itself (game.js) is not involved except that choosing a location starts it.
+// Overlays for the location list, help, privacy, the analytics choice and the iPhone install steps. They only
+// show and hide panels; the game itself (game.js) is not involved except that choosing a location starts it.
 const sheets=[...document.querySelectorAll('.sheet')];
 let opener=null;
 function openSheet(id,from){
@@ -9,7 +9,8 @@ function openSheet(id,from){
   opener=from??document.activeElement;
   for(const other of sheets)other.hidden=other!==sheet;
   document.getElementById('app').dataset.sheet=id;
-  sheet.querySelector('[data-close]')?.focus({preventScroll:true});
+  // The close button, or (for the analytics choice, which has none) the panel itself, so neither answer starts focused.
+  (sheet.querySelector('[data-close]')??sheet.querySelector('.sheet-panel'))?.focus({preventScroll:true});
 }
 function closeSheets(){
   for(const sheet of sheets)sheet.hidden=true;
@@ -26,6 +27,8 @@ for(const sheet of sheets){
     if(event.target===sheet||event.target.closest('[data-close]'))closeSheets();
   });
 }
+// analytics.js opens the analytics choice on a first visit, and closes it once answered.
+globalThis.GameSheets=Object.freeze({open:openSheet,close:closeSheets});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&sheets.some(sheet=>!sheet.hidden))closeSheets();});
 // Picking a location closes the list.
 document.getElementById('levels').addEventListener('click',event=>{

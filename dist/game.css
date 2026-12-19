@@ -160,6 +160,16 @@ canvas{width:100%;height:auto;display:block;touch-action:none;cursor:crosshair}
 .row{display:flex;align-items:center;width:100%;min-height:50px;padding:0 4px;border:0;border-bottom:1px solid #ffffff12;background:transparent;text-align:left;font:500 15.5px var(--sans);color:var(--ivory)}
 #help-sheet #hint,#install-help{color:var(--dim);font-size:14px;line-height:1.5;margin:10px 0 8px}
 #help-sheet .row{margin-top:6px}
+#help-sheet .privacy-row{margin-top:18px;border-top:1px solid #ffffff12;color:var(--dim);font-size:14.5px}
+/* Privacy and the analytics choice: Allow and Decline are the same size, weight and colour. */
+.sheet-panel:focus{outline:none}
+.sheet-note{color:var(--dim);font-size:14px;line-height:1.5;margin:10px 0 0}
+.sheet-note a{color:var(--ivory)}
+#analytics-status{color:var(--ivory)}
+.consent-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.choice{min-height:48px;padding:0 12px;border:1px solid var(--hair);border-radius:24px;background:#ffffff0a;font:600 15px var(--sans);color:var(--ivory)}
+.choice[aria-pressed="true"]{border-color:#c9a45c99;background:#c9a45c26}
+.text-link{display:block;margin:14px auto 0;min-height:40px;padding:0 10px;border:0;background:transparent;color:var(--dim);font:500 13.5px var(--sans);text-decoration:underline;text-underline-offset:3px}
 #cut-buttons{display:flex;flex-wrap:wrap;gap:8px}
 #cut-buttons button{min-height:40px;padding:0 14px;border:1px solid var(--hair);border-radius:20px;background:#ffffff08;font-size:13.5px}
 .group-cut{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:4px 0 0;padding:4px 10px 10px;border:1px solid var(--hair);border-radius:12px}

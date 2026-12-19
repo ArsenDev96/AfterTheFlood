@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-title" content="After the Flood">
 <meta name="description" content="Cut ropes and guide rafts with the river current to reconnect a flooded village.">
 <title>After the Flood</title>
-<link rel="stylesheet" href="./game.css?v=m1">
+<link rel="stylesheet" href="./game.css?v=a1">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" href="./art/icon-180.png">
 <link rel="preload" as="image" href="./art/twilight-river.webp">
@@ -98,13 +98,43 @@
 <button id="swipe-toggle" type="button" class="row" aria-expanded="false" aria-controls="swipe-coach">Show swipe demo</button>
 <h3>Cut controls</h3>
 <div id="cut-buttons"></div>
+<button id="open-privacy" type="button" class="row privacy-row" aria-haspopup="dialog" aria-controls="privacy-sheet">Privacy &amp; analytics</button>
+</div>
+</div>
+
+<!-- Asked once, on the production site only, until the player chooses (analytics.js). Both answers look the same. -->
+<div class="sheet" id="consent-sheet" role="dialog" aria-modal="true" aria-labelledby="consent-title" aria-describedby="consent-text" hidden>
+<div class="sheet-panel" tabindex="-1">
+<h2 id="consent-title">Help improve the game?</h2>
+<p id="consent-text" class="sheet-note">With your permission, After the Flood uses Google Analytics to count anonymous play events, such as which boards are started and finished. No ads, and no names or emails. You can change this at any time in Help.</p>
+<div class="consent-actions">
+<button type="button" class="choice" data-consent="denied">Decline</button>
+<button type="button" class="choice" data-consent="granted">Allow</button>
+</div>
+<button type="button" class="text-link" aria-haspopup="dialog" aria-controls="privacy-sheet">Privacy notice</button>
+</div>
+</div>
+
+<div class="sheet" id="privacy-sheet" role="dialog" aria-modal="true" aria-labelledby="privacy-title" hidden>
+<div class="sheet-panel">
+<button class="icon close" type="button" data-close aria-label="Close"><svg><use href="#i-close"/></svg></button>
+<h2 id="privacy-title">Privacy</h2>
+<p class="sheet-note">After the Flood has no accounts. Your progress is saved only on this device.</p>
+<p class="sheet-note">If you allow analytics, the game uses Google Analytics to count anonymous play events: when a board starts and ends, how long it took, how many ropes were cut, retries, opening Help, and installing the game. It never sends your name, email or anything you type. Advertising features and ad personalisation are off.</p>
+<p class="sheet-note">Google Analytics sets cookies on this site and processes the events on Google's servers (<a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener">how Google uses this data</a>). Nothing is sent before you choose Allow, or after you choose Decline.</p>
+<p id="analytics-status" class="sheet-note" role="status"></p>
+<div class="consent-actions">
+<button type="button" class="choice" data-consent="denied" aria-pressed="false">Decline</button>
+<button type="button" class="choice" data-consent="granted" aria-pressed="false">Allow</button>
+</div>
 </div>
 </div>
 </main>
 <script src="./river.js?v=phone-test" defer></script>
 <script src="./audio.js?v=m1" defer></script>
-<script src="./game.js?v=m1" defer></script>
-<script src="./install.js?v=m1" defer></script>
-<script src="./ui.js?v=m1" defer></script>
+<script src="./analytics.js?v=a1" defer></script>
+<script src="./game.js?v=a1" defer></script>
+<script src="./install.js?v=a1" defer></script>
+<script src="./ui.js?v=a1" defer></script>
 </body>
 </html>

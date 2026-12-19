@@ -335,7 +335,8 @@ function showSwipeCoach(show){
 }
 swipeToggle.addEventListener('click',()=>showSwipeCoach(swipeCoach.hidden));
 
-function startLevel(i){
+// quiet: a finished save reopening on its chapter screen, which is not a new start of the board.
+function startLevel(i,quiet=false){
   if(i<0||i>=levels.length||i>cleared)return;
   arrivals=[];
   stage=i;level=levels[i];setCarpenterRoute();
@@ -395,6 +396,10 @@ function startLevel(i){
   swipeToggle.disabled=false;
   showSwipeCoach(!firstCutMade);
   updateProgress();updateLevelButtons();updateGroupCut();paintWater();
+  if(!quiet){
+    report('level_start',{index:i,name:level.name,replay:i<cleared});
+    if(!firstCutMade)report('tutorial_begin');
+  }
 }
 const mix=(a,b,t)=>a+(b-a)*t;
 const ease=t=>t*t*(3-2*t);
@@ -411,6 +416,10 @@ function endpoint(rope){
 // other boards still use; the Workshop's own sounds are the named events below. Without
 // Sfx (tests, no audio support) every call is a no-op.
 const fx=(name,...args)=>globalThis.Sfx?.[name]?.(...args);
+// Gameplay moments for analytics.js (window.GameAnalytics): a board started or decided, the first-time
+// demonstration shown and finished, the chapter completed. Without it (tests, blocked, declined) this does
+// nothing, and nothing it does can reach the game: every error stays here.
+const report=(name,detail)=>{try{globalThis.GameAnalytics?.report?.(name,detail);}catch{}};
 const playTone=(frequency,duration,kind,gain,delay)=>fx('tone',frequency,duration,kind,gain,delay);
 // Stereo position from a board x: the bridge is wide, so keep it gentle.
 const panOf=x=>Math.max(-.7,Math.min(.7,(x/width*2-1)*.6));
@@ -450,6 +459,7 @@ function cut(index,point){
   if(!firstCutMade){
     firstCutMade=true;
     try{localStorage.setItem('after-the-flood-first-cut','1');}catch{}
+    report('tutorial_complete');
   }
   if(!swipeCoach.hidden)showSwipeCoach(false);
   swipeToggle.disabled=ropes.every(rope=>rope.cut);
@@ -611,9 +621,11 @@ function setPhase(raft,phase,text){
   raft.phase=phase;raft.time=0;
   if(text)message.textContent=text;
 }
-function finish(result,reason){
+// cause: a loss's kind, from a fixed list (analytics only; the player reads reason).
+function finish(result,reason,cause){
   const won=result==='won';
   outcome=result;
+  report('level_end',{index:stage,won,cause,ropesCut:ropes.filter(rope=>rope.cut).length,seconds:elapsed});
   updateGroupCut();
   showSwipeCoach(false);
   swipeToggle.disabled=true;
@@ -645,9 +657,12 @@ function finish(result,reason){
   next.hidden=stage===levels.length-1;
 }
 function saveCleared(){
+  const before=cleared;
   if(stage+1>cleared&&stage+1<levels.length)freshBoard=stage+1;
   cleared=Math.max(cleared,stage+1);
   try{localStorage.setItem('after-the-flood-cleared',String(cleared));}catch{}
+  // The chapter is complete the first time the save reaches every board: never on a replay or a reopened save.
+  if(before<levels.length&&cleared>=levels.length)report('chapter_complete',{chapter:1,levels:cleared});
   updateLevelButtons();
 }
 // Shown once the scene's payoff has played: Replay, and Continue to the next board.
@@ -864,7 +879,7 @@ function advanceCurrent(dt){
       raft.againstGate=true;
       emitWake(raft,index);
       finish('lost',level.feedback?closedGateLoss(raft)
-        :'The raft hit the closed gate. Time the release so it reaches the opening.');
+        :'The raft hit the closed gate. Time the release so it reaches the opening.','gate_closed');
       return;
     }
     if(touchedGate&&!raft.againstGate){
@@ -920,6 +935,7 @@ function advanceCurrent(dt){
       raft.missedReason=missingSupport
         ?raft.needs.length>1?'Dock both outer rafts before releasing the upper raft.':'Dock the first raft before releasing the second.'
         :raft.tether?.cut?'The raft lost its guide rope before reaching the gap.':'The raft drifted outside the marked mooring.';
+      raft.missCause=missingSupport?'out_of_order':raft.tether?.cut?'guide_rope_lost':'missed_gap';
       if(level.feedback){
         const miss=missFeedback(raft,x);
         raft.missedReason=miss.long;raft.missShort=miss.short;
@@ -928,7 +944,7 @@ function advanceCurrent(dt){
     }
     if(raft.y>height+30){
       if(level.feedback&&raft.missShort)lastLoss={stage,text:raft.missShort};
-      finish('lost','Raft lost downstream. '+(raft.missedReason??'Keep the rafts aligned with the moorings.'));
+      finish('lost','Raft lost downstream. '+(raft.missedReason??'Keep the rafts aligned with the moorings.'),raft.missCause??'raft_lost');
       return;
     }
   }
@@ -4193,8 +4209,10 @@ canvas.addEventListener('lostpointercapture',event=>{if(event.pointerId===pointe
 reset.addEventListener('click',()=>startLevel(stage));
 replayAction?.addEventListener('click',()=>startLevel(stage));
 next.addEventListener('click',()=>startLevel(stage===levels.length-1?0:stage+1));
-startLevel(Math.min(cleared,levels.length-1));
-if(stage===levels.length-1&&cleared>=levels.length)showChapterComplete();
+// A finished chapter reopens on its completion panel: shown, not started or won again.
+const reopenFinished=cleared>=levels.length;
+startLevel(Math.min(cleared,levels.length-1),reopenFinished);
+if(reopenFinished)showChapterComplete();
 draw();
 // --- Contextual guidance ----------------------------------------------------------
 // One short line at a time, shown when it is relevant and faded out once it has been read.

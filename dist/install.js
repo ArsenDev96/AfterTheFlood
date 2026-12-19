@@ -11,6 +11,8 @@ let installPrompt;
 const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const installed = () => installedView.matches || navigator.standalone === true;
+// Install moments for analytics.js; a no-op without it, and never an error.
+const reportInstall = (name, detail) => { try { globalThis.GameAnalytics?.report?.(name, detail); } catch {} };
 
 function syncInstallButton() {
   installButton.hidden = installed() || !(appleMobile || installPrompt);
@@ -28,7 +30,11 @@ window.addEventListener('beforeinstallprompt', event => {
 });
 
 installButton.addEventListener('click', async () => {
-  if (!installPrompt) return;
+  if (!installPrompt) {
+    if (appleMobile) reportInstall('pwa_install_requested', {method: 'ios_instructions'});
+    return;
+  }
+  reportInstall('pwa_install_requested', {method: 'browser_prompt'});
   // A prompt can be shown only once. The browser sends a new one later if it can.
   const prompt = installPrompt;
   installPrompt = undefined;
@@ -41,6 +47,7 @@ installButton.addEventListener('click', async () => {
 });
 
 window.addEventListener('appinstalled', () => {
+  reportInstall('pwa_installed');
   installPrompt = undefined;
   syncInstallButton();
 });
