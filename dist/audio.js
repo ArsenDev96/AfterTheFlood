@@ -305,12 +305,16 @@ function workshopActivity(){
 const Sfx={
   supported:!!AC,
   get on(){return on;},
-  // Must run from the sound button's click: that gesture is what lets the browser start audio.
+  // Must run inside a user gesture (a tap, click or key press): that is what lets the browser start audio. Safe to call
+  // again and again (every gesture until one works, or two at once): once on, a call changes nothing, so the river never
+  // restarts, loops are never doubled and the level never jumps.
   async enable(){
     if(!AC)return false;
+    if(on)return true;
     if(!ctx)build();
     try{await ctx.resume();}catch{return false;}
     if(ctx.state!=='running')return false;
+    if(on)return true;                  // another call finished while this one waited for the browser
     on=true;
     const t=ctx.currentTime;
     master.gain.cancelScheduledValues(t);master.gain.setTargetAtTime(1,t,.05);

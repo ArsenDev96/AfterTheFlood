@@ -430,15 +430,52 @@ function syncSceneAudio(){
   fx('workshop',Boolean(level?.payoff==='workshop'&&awake>=1));
   if(level?.payoff==='mill')fx('mill',awake>=1?.4:0);
 }
-sound.addEventListener('click',async()=>{
+// Sound is on for every new player. Browsers only start audio inside a user gesture, so the first tap, click or key press
+// anywhere (except on the sound button itself, which decides for itself) unlocks it and the river starts; until then the
+// speaker icon already shows the choice and nothing is heard. Muting is the player's own choice: it is saved, and a muted
+// game never unlocks by itself, on this visit or the next.
+const SOUND_KEY='after-the-flood-sound';       // 'off' once the player has muted; 'on' after they unmute
+let soundWanted=true;
+try{soundWanted=localStorage.getItem(SOUND_KEY)!=='off';}catch{}
+function showSound(){
+  sound.setAttribute('aria-label',soundWanted?'Sound on':'Sound off');
+  sound.setAttribute('aria-pressed',String(soundWanted));
+}
+function saveSound(){try{localStorage.setItem(SOUND_KEY,soundWanted?'on':'off');}catch{}}
+const unlockEvents=['pointerup','touchend','click','keydown'];
+async function startSound(){
+  const engine=globalThis.Sfx;
+  if(!soundWanted||soundOn||!engine?.supported||document.hidden)return;
+  let started=false;
+  try{started=await engine.enable();}catch{}
+  if(!started)return;                        // still locked (or the browser refused): the next gesture tries again
+  if(!soundWanted){engine.disable();return;}   // muted while the browser was deciding
+  soundOn=true;
+  syncSceneAudio();
+  for(const type of unlockEvents)document.removeEventListener?.(type,unlockOnGesture,true);
+}
+function unlockOnGesture(event){
+  if(event.target?.closest?.('#sound'))return;
+  startSound();
+}
+if(globalThis.Sfx&&!globalThis.Sfx.supported){
+  sound.setAttribute('aria-label','No audio');sound.disabled=true;
+}else{
+  showSound();
+  if(soundWanted)for(const type of unlockEvents)document.addEventListener?.(type,unlockOnGesture,true);
+}
+sound.addEventListener('click',()=>{
   const engine=globalThis.Sfx;
   if(!engine?.supported){sound.setAttribute('aria-label','No audio');sound.disabled=true;return;}
-  if(!soundOn){
-    try{soundOn=await engine.enable();}catch{soundOn=false;}
-    if(soundOn)syncSceneAudio();
-  }else{engine.disable();soundOn=false;}
-  sound.setAttribute('aria-label',soundOn?'Sound on':'Sound off');
-  sound.setAttribute('aria-pressed',String(soundOn));
+  soundWanted=!soundWanted;
+  saveSound();showSound();
+  if(soundWanted){
+    startSound();                              // this tap is the gesture
+    for(const type of unlockEvents)document.addEventListener?.(type,unlockOnGesture,true);
+  }else{
+    for(const type of unlockEvents)document.removeEventListener?.(type,unlockOnGesture,true);
+    if(soundOn){engine.disable();soundOn=false;}
+  }
 });
 function cut(index,point){
   const rope=ropes[index];

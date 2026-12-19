@@ -25,6 +25,7 @@ Node 18 or later is enough for every script here.
 for f in dist/*.js scripts/*.cjs; do node --check "$f"; done   # syntax
 node scripts/check-assets.cjs     # every referenced file exists in dist/, and every file in dist/art/ is referenced
 node scripts/check-puzzles.cjs    # the full regression suite (a minute or two)
+node scripts/check-sound-browser.cjs <playwright-dir> [webkit-exe]  # default-on sound, unlock, mute and persistence in a real browser
 node scripts/check-analytics.cjs  # every analytics event, consent and the production-only rule, with a mocked collector
 ```
 
@@ -78,13 +79,16 @@ The rendering helpers and how a board opts into them are described in [RENDERING
 
 ## Saved progress
 
-The game stores three `localStorage` keys:
+The game stores these `localStorage` keys:
 - `after-the-flood-first-cut`: `1` once the player has cut a rope. Until then the Workshop shows the swipe demonstration.
 - `after-the-flood-tutorial`: written by older versions for the removed opening. It is ignored; such saves resume their furthest board.
 - `after-the-flood-cleared`: the number of boards cleared, from 0 to 5. At 5 the game reopens on the finished chapter.
   A value outside that range is brought into it (9 counts as 5), and anything that is not a number counts as 0.
 
 Replaying a board never lowers the saved count.
+
+`after-the-flood-sound` holds the sound preference: `off` once the player mutes, `on` once they unmute, absent for a player who
+has never touched it (sound is on by default). See [AUDIO.md](AUDIO.md).
 
 `analytics.js` keeps one more key, `after-the-flood-analytics-consent` (`granted` or `denied`, absent until the player
 chooses). It never reads or changes the three above.

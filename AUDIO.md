@@ -9,8 +9,14 @@ Web Audio API. There are no audio files, samples, fonts of sound or third-party 
   River ambience, effects and the musical cue have separate levels; foreground sounds duck the river briefly.
 - `game.js` only calls named events (`fx('cut')`, `fx('dock', pan, last)`, `fx('step', surface, …)` …)
   where they happen. If `Sfx` is missing (tests, no Web Audio) every call is a no-op.
-- The sound button calls `Sfx.enable()` from its click (autoplay rules) and `Sfx.disable()` (fade, suspend,
-  stop timers). Sound starts off on every visit; the preference is not stored.
+- Sound is on by default. Browsers only start audio inside a user gesture, so `game.js` calls `Sfx.enable()` on the first
+  pointer-up, touch-end, click or key press (anywhere but the sound button) and the river starts; until then the speaker icon
+  shows "on" and nothing is heard. If the browser refuses, the next gesture tries again. `enable()` does nothing once on, so
+  simultaneous or repeated gestures never restart the river, double a loop or repeat the 2.4 s fade-in. The sound button
+  toggles the player's preference (`after-the-flood-sound`: `off` or `on`, saved): a muted game never unlocks by itself, on
+  this visit or the next, and `Sfx.disable()` fades, suspends and stops every timer. A mute that arrives while the browser is
+  still deciding wins. iOS can interrupt a running context (a call, the lock screen); the next touch resumes it, as before.
+  A phone's silent switch can still mute Web Audio on iOS; the game cannot detect that.
 - `Sfx.reset()` runs on every board start/restart: it stops the restored-workshop activity and the cue.
   The river is one set of looping sources that is never re-created, and one-shot sounds disconnect
   themselves when they end, so nothing accumulates.
